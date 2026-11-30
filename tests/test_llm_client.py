@@ -11,6 +11,8 @@ from agents.llm_client import LLMClient, LLMFallbackError
 def isolate_environment(monkeypatch):
     # Do not let a developer's local .env file leak into configuration tests.
     monkeypatch.setattr("agents.llm_client.load_dotenv", lambda: None)
+    # Another test/module may already have loaded the developer's .env.
+    monkeypatch.delenv("LLM_TIMEOUT_SECONDS", raising=False)
     monkeypatch.delenv("LLM_FALLBACK_PROVIDER", raising=False)
     # Legacy fallback tests verify a single primary attempt; retry behavior is
     # exercised explicitly by tests that set LLM_RETRY_ATTEMPTS.
