@@ -280,6 +280,21 @@ textarea:focus { border-color: rgba(104,224,208,.55); box-shadow: 0 0 0 3px rgba
 @media(max-width:560px){.report-paper-card{grid-template-columns:1fr}.report-paper-links{align-items:flex-start;flex-direction:row}}
 
 
+/* Report export controls and print-to-PDF layout */
+.report-export-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media print{
+  @page{size:auto;margin:16mm}
+  html,body{min-width:0!important;background:#fff!important;color:#111!important}
+  body *{visibility:hidden!important}
+  .report-document,.report-document *{visibility:visible!important}
+  .report-document{position:absolute!important;inset:0 auto auto 0!important;width:100%!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#fff!important;color:#111!important}
+  .report-document h2,.report-document h3,.report-document h4,.report-document strong{color:#111!important}
+  .report-document p,.report-document li,.report-document span,.report-document small{color:#333!important}
+  .report-document section,.report-record-card,.quality-card,.report-paper-card{break-inside:avoid;background:#fff!important;border-color:#ddd!important}
+  .report-document a{color:#111!important;text-decoration:underline!important}
+  .report-actions{display:none!important}\n  .report-provenance{break-inside:avoid}
+}
+
 /* Experiment Lab: read-only view of persisted ExperimentResult records */
 .experiment-toolbar{display:grid;grid-template-columns:minmax(240px,1fr) auto;gap:14px;align-items:end}
 .experiment-toolbar .report-launch-controls{max-width:620px}
