@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, ArrowUpRight, BookOpenCheck, CheckCircle2, FileText, LoaderCircle, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
+import { AlertTriangle, BookOpenCheck, CheckCircle2, FileText, LoaderCircle, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
 
 type RunOption = { run_id: string; research_question: string; status?: string };
 type QualityDimension = { score: number; details: string; warnings?: string[] };
