@@ -368,3 +368,15 @@ textarea:focus { border-color: rgba(104,224,208,.55); box-shadow: 0 0 0 3px rgba
 .experiment-guide-note{padding:11px 13px;border:1px solid rgba(154,139,255,.18);border-radius:8px;background:rgba(154,139,255,.045);color:#9ba9be;font-size:10px;line-height:1.65}
 .experiment-guide-note strong{color:#d7d0ff}
 @media(max-width:760px){.experiment-guide-steps{grid-template-columns:1fr}.experiment-guide{padding:15px}.experiment-guide-heading h2{font-size:15px}}
+
+
+/* Experiment Lab selectors: dark, compact controls consistent with the app */
+.experiment-select-wrap{position:relative;min-width:0}
+.experiment-select{display:block;width:100%;min-width:0;min-height:44px;padding:0 42px 0 14px;appearance:none;-webkit-appearance:none;border:1px solid rgba(139,160,194,.2);border-radius:9px;outline:none;background:linear-gradient(180deg,rgba(20,30,47,.98),rgba(13,21,35,.98));color:#dce7f7;font:500 12px Manrope,sans-serif;line-height:1.4;cursor:pointer;transition:border-color .18s ease,box-shadow .18s ease,background .18s ease}
+.experiment-select:hover{border-color:rgba(115,224,209,.48);background:linear-gradient(180deg,rgba(24,38,56,.98),rgba(15,26,41,.98))}
+.experiment-select:focus-visible{border-color:#78dccc;box-shadow:0 0 0 3px rgba(120,220,204,.13)}
+.experiment-select option{background:#101a2a;color:#e5edf8}
+.experiment-select-chevron{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:#91a6bf;pointer-events:none}
+.experiment-run-select-wrap{width:100%}
+.experiment-status-select-wrap{width:180px}
+@media(max-width:650px){.experiment-status-select-wrap{width:100%}}
