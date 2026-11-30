@@ -43,3 +43,37 @@ def test_all_provider_failures_are_reported(monkeypatch):
     import pytest
     with pytest.raises(RuntimeError, match="arxiv down.*openalex down"):
         tool.execute("research query")
+
+
+def test_openalex_string_landing_page_url_is_preserved(monkeypatch):
+    class FakeResponse:
+        status_code = 200
+        headers = {}
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "results": [{
+                    "title": "Phishing detection with language models",
+                    "publication_year": 2025,
+                    "authorships": [],
+                    "abstract_inverted_index": None,
+                    "primary_location": {
+                        "landing_page_url": "https://example.org/paper"
+                    },
+                    "doi": None,
+                    "id": "https://openalex.org/W123",
+                }]
+            }
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(requests, "get", lambda *args, **kwargs: FakeResponse())
+
+    records = LiteratureSearchTool()._search_openalex("phishing detection", 5)
+
+    assert records[0]["url"] == "https://example.org/paper"
+
