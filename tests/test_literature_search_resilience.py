@@ -47,7 +47,11 @@ def test_all_provider_failures_are_reported(monkeypatch):
 
 def test_openalex_string_landing_page_url_is_preserved(monkeypatch):
     class FakeResponse:
+        status_code = 200
         headers = {}
+
+        def raise_for_status(self):
+            pass
 
         def json(self):
             return {
