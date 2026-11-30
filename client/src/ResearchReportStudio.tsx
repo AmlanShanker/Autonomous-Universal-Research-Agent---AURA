@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, BookOpenCheck, CheckCircle2, FileText, LoaderCircle, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
+import { AlertTriangle, BookOpenCheck, CheckCircle2, Download, FileText, LoaderCircle, Printer, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
 
 type RunOption = { run_id: string; research_question: string; status?: string };
 type QualityDimension = { score: number; details: string; warnings?: string[] };
@@ -82,6 +82,72 @@ export default function ResearchReportStudio({ runs, selectedRunId, onSelectRun 
     } catch { return null; }
   }
 
+  function reportAsMarkdown(value: ResearchReport) {
+    const lines = [
+      `# ${value.research_question}`,
+      "",
+      `- Report ID: ${value.report_id}`,
+      `- Run ID: ${value.run_id}`,
+      `- Run status at generation: ${prettyLabel(value.run_status)}`,
+      `- Generated: ${value.generated_at || "Unknown"}`,
+      "",
+      "## Executive synthesis",
+      "",
+      value.summary || "No summary was returned.",
+      "",
+      "## Key findings",
+      "",
+      ...(value.findings?.length ? value.findings.map((finding, index) => `${index + 1}. ${finding}`) : ["No individual findings were returned."]),
+      "",
+      "## Research quality assessment",
+      "",
+      `**Overall score:** ${scoreLabel(value.quality?.overall_score ?? 0)} (automated assessment signal, not peer review)`,
+      "",
+      ...Object.entries(value.quality?.dimensions || {}).flatMap(([name, dimension]) => [
+        `### ${prettyLabel(name)} — ${scoreLabel(dimension.score)}`,
+        "",
+        dimension.details || "No details provided.",
+        ...(dimension.warnings || []).map((warning) => `- Warning: ${warning}`),
+        "",
+      ]),
+      ...(value.quality?.warnings?.length ? ["### Assessment warnings", "", ...value.quality.warnings.map((warning) => `- ${warning}`), ""] : []),
+      "## Execution record",
+      "",
+      ...Object.entries(value.execution_summary || {}).map(([key, count]) => `- ${prettyLabel(key)}: ${count}`),
+      "",
+      "## Experiment record",
+      "",
+      ...Object.entries(value.experiment_summary || {}).map(([key, count]) => `- ${prettyLabel(key)}: ${count}`),
+      "",
+      "## Recent research papers (2022 onward)",
+      "",
+      ...(papers.filter((paper) => paper.publication_year != null && paper.publication_year > 2021).map((paper) => {
+        const link = safePaperUrl(paper.url);
+        return `- [${paper.title}](${link || "#"}) — ${paper.publication_year}; ${paper.authors?.join(", ") || "Authors unavailable"}; ${paper.source_provider}`;
+      })),
+      "",
+      "## Interpretation note",
+      "",
+      "The quality score is an automated assessment of the report and available research artifacts. It does not independently verify claims or replace appraisal of original sources and methods.",
+      "",
+    ];
+    return lines.join("\\n");
+  }
+
+  function downloadMarkdown() {
+    if (!report) return;
+    const blob = new Blob([reportAsMarkdown(report)], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    const slug = report.research_question.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 56) || "aura-research-report";
+    anchor.href = url;
+    anchor.download = `${slug}-report.md`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  }
+
   const dimensions = report ? Object.entries(report.quality?.dimensions || {}) : [];
   const executionStats = report ? Object.entries(report.execution_summary || {}) : [];
   const experimentStats = report ? Object.entries(report.experiment_summary || {}) : [];
@@ -137,7 +203,7 @@ export default function ResearchReportStudio({ runs, selectedRunId, onSelectRun 
         {!papersLoading && !papersError && papers.length === 0 && <p className="muted">No additional matching papers were returned by the scholarly providers.</p>}
       </section>
       <footer className="report-provenance"><ShieldCheck size={15} /><span><strong>Interpretation note</strong> The quality score is an automated assessment of the report and available research artifacts. It does not independently verify claims or replace appraisal of original sources and methods.</span></footer>
-      <div className="report-actions"><button className="secondary-button" onClick={() => void generateReport()} disabled={loading}><RefreshCw size={13} /> Regenerate report</button><span>Run status at generation: {prettyLabel(report.run_status)}</span></div>
+      <div className="report-actions"><div className="report-export-actions"><button className="secondary-button" onClick={downloadMarkdown}><Download size={13} /> Export Markdown</button><button className="secondary-button" onClick={() => window.print()}><Printer size={13} /> Print / Save PDF</button><button className="secondary-button" onClick={() => void generateReport()} disabled={loading}><RefreshCw size={13} /> Regenerate report</button></div><span>Run status at generation: {prettyLabel(report.run_status)}</span></div>
     </div>}
   </section>;
 }
