@@ -32,8 +32,11 @@ def test_missing_database_uri_returns_none(monkeypatch):
 def test_legacy_settings_import_without_database_uri(monkeypatch):
     import importlib
 
-    monkeypatch.delenv("MONGO_URL", raising=False)
     import config.settings as settings
+
+    # Prevent a developer's local .env from repopulating MONGO_URL on reload.
+    monkeypatch.setattr(settings, "load_dotenv", lambda: None)
+    monkeypatch.delenv("MONGO_URL", raising=False)
 
     reloaded = importlib.reload(settings)
     assert reloaded.MONGO_URL is None
