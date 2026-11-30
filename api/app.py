@@ -358,6 +358,13 @@ def create_app(
         latest = db.get_research_run(run_id)
         return latest or run
 
+    @app.get("/research/runs/{run_id}/jobs", response_model=list[ResearchJob], tags=["execution"])
+    def list_run_jobs(run_id: str) -> list[ResearchJob]:
+        """Return persisted execution jobs for one research run, newest first."""
+        if db.get_research_run(run_id) is None:
+            raise HTTPException(status_code=404, detail="Research run not found.")
+        return sorted(db.list_research_jobs_for_run(run_id), key=lambda job: job.created_at, reverse=True)
+
     @app.post("/research/runs/{run_id}/jobs", response_model=ResearchJob, status_code=202, tags=["execution"])
     def enqueue_research_run(
         run_id: str,
