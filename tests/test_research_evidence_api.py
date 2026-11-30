@@ -66,8 +66,14 @@ def test_run_sources_only_returns_sources_referenced_by_that_run():
         query="unrelated",
         provider="arxiv",
     )
+    legacy = normalize_source(
+        {"title": "Legacy 2021 source", "url": "https://arxiv.org/abs/2101.00009", "publication_year": 2021},
+        query="phishing detection",
+        provider="arxiv",
+    )
     database.save_research_source(source)
     database.save_research_source(unrelated)
+    database.save_research_source(legacy)
     database.save_execution_result(
         ExecutionResult(
             result_id="evidence-result",
@@ -75,7 +81,7 @@ def test_run_sources_only_returns_sources_referenced_by_that_run():
             task_id=created["tasks"][0]["task_id"],
             tool_id="literature_search",
             implementation_id="aura.literature-search",
-            output={"results": [source.model_dump(mode="json")]},
+            output={"results": [source.model_dump(mode="json"), legacy.model_dump(mode="json")]},
         )
     )
 
