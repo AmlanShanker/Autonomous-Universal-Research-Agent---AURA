@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, BarChart3, CheckCircle2, Clock3, FlaskConical, LoaderCircle, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
+import { AlertTriangle, BarChart3, CheckCircle2, ChevronDown, Clock3, FlaskConical, LoaderCircle, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 
 type RunOption = { run_id: string; research_question: string; status?: string };
 type ExperimentEnvironment = {
@@ -169,10 +169,10 @@ export default function ExperimentLab({ runs, selectedRunId, onSelectRun }: {
     <div className="experiment-toolbar panel">
       <div className="report-launch-controls">
         <label htmlFor="experiment-run-select">Research run</label>
-        <select id="experiment-run-select" value={selectedRunId} onChange={(event) => onSelectRun(event.target.value)}>
+        <div className="experiment-select-wrap experiment-run-select-wrap"><select id="experiment-run-select" className="experiment-select" value={selectedRunId} onChange={(event) => onSelectRun(event.target.value)}>
           <option value="">Choose a research run</option>
           {runs.map((run) => <option key={run.run_id} value={run.run_id}>{run.research_question.slice(0, 110)}</option>)}
-        </select>
+        </select><ChevronDown className="experiment-select-chevron" size={16} aria-hidden="true" /></div>
       </div>
       {selectedRun && <p className="experiment-selected-question">{selectedRun.research_question}</p>}
       <button className="secondary-button experiment-refresh" onClick={() => void loadResults()} disabled={!selectedRunId || loading}><RefreshCw size={14} /> Refresh results</button>
@@ -199,7 +199,7 @@ export default function ExperimentLab({ runs, selectedRunId, onSelectRun }: {
       </div>
       {metricSummaries.length > 0 && <section className="experiment-metrics-section"><div className="experiment-section-heading"><div><div className="eyebrow">MEASURED PERFORMANCE</div><h2>Metric overview</h2></div><span>{metricSummaries.length} metric types</span></div><div className="experiment-metric-grid">{metricSummaries.map((metric) => <MetricCard key={metric.name} {...metric} />)}</div><p className="experiment-note">Metric cards show arithmetic means of the recorded values for this run. They are descriptive summaries, not additional backend evaluations.</p></section>}
       <section className="experiment-results-section"><div className="experiment-section-heading"><div><div className="eyebrow">PERSISTED RECORDS</div><h2>Experiment results</h2></div><span>{visibleResults.length} of {results.length}</span></div>
-        <div className="experiment-filters"><div className="search-field"><BarChart3 size={15} /><input aria-label="Search experiment results" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search result, experiment, task, metric or error" /></div><select aria-label="Filter experiment status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">All statuses</option><option value="completed">Completed</option><option value="failed">Failed</option></select></div>
+        <div className="experiment-filters"><div className="search-field"><BarChart3 size={15} /><input aria-label="Search experiment results" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search result, experiment, task, metric or error" /></div><div className="experiment-select-wrap experiment-status-select-wrap"><select className="experiment-select" aria-label="Filter experiment status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">All statuses</option><option value="completed">Completed</option><option value="failed">Failed</option></select><ChevronDown className="experiment-select-chevron" size={16} aria-hidden="true" /></div></div>
         {visibleResults.length ? <div className="experiment-result-list">{visibleResults.map((result) => <ResultCard key={result.result_id} result={result} />)}</div> : <div className="empty-state"><ShieldCheck size={24} /><strong>{results.length ? "No matching experiment results" : "No persisted experiments yet"}</strong><span>{results.length ? "Adjust the search or status filter." : "No experiment result has been saved for this run yet. Follow the getting-started steps above, then refresh this page after the worker completes the run."}</span></div>}
       </section></>}
     <p className="experiment-disclaimer">This page is read-only and displays records returned by the existing experiments endpoint. It does not launch new experiments, modify results, or infer missing experiment definitions.</p>
