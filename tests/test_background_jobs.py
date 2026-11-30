@@ -553,3 +553,36 @@ def test_worker_progress_write_does_not_erase_concurrent_cancel_request():
     persisted = database.get_research_job(claimed.job_id)
     assert persisted.status == ResearchJobStatus.CANCEL_REQUESTED
     assert persisted.progress == 40.0
+
+
+def test_list_run_jobs_returns_persisted_jobs_newest_first():
+    client, database = build_client()
+    run_id = create_run(client)
+    older = ResearchJob(
+        job_id="job-history-older",
+        run_id=run_id,
+        created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    )
+    newer = ResearchJob(
+        job_id="job-history-newer",
+        run_id=run_id,
+        created_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
+    )
+    database.save_research_job(older)
+    database.save_research_job(newer)
+
+    response = client.get(f"/research/runs/{run_id}/jobs")
+
+    assert response.status_code == 200
+    assert [job["job_id"] for job in response.json()] == [
+        "job-history-newer",
+        "job-history-older",
+    ]
+
+
+def test_list_run_jobs_returns_not_found_for_unknown_run():
+    client, _ = build_client()
+
+    response = client.get("/research/runs/missing-run/jobs")
+
+    assert response.status_code == 404
