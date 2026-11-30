@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Activity, ArrowUpRight, Atom, CheckCircle2, CircleHelp, Command, FlaskConical, Layers3, LoaderCircle, Network, RefreshCw, Search, ShieldCheck, Sparkles, TerminalSquare, XCircle, Clock3, ListChecks, FileText } from "lucide-react";\nimport ResearchReportStudio from "./ResearchReportStudio";
+import { Activity, ArrowUpRight, Atom, CheckCircle2, CircleHelp, Command, FlaskConical, Layers3, LoaderCircle, Network, RefreshCw, Search, ShieldCheck, Sparkles, TerminalSquare, XCircle, Clock3, ListChecks, FileText } from "lucide-react";
+import ResearchReportStudio from "./ResearchReportStudio";
 
 const API_URL = (import.meta.env.VITE_AURA_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 type Health = { status: string; service?: string };
@@ -145,7 +146,8 @@ function App() {
       <nav className="nav-list" aria-label="Main navigation">
         <button className={`nav-item ${view === "overview" ? "active" : ""}`} onClick={() => setView("overview")}><Layers3 size={17} /> Overview</button>
         <button className={`nav-item ${view === "research" ? "active" : ""}`} onClick={() => setView("research")}><FlaskConical size={17} /> Research runs</button>
-        <button className={`nav-item ${view === "pipeline" ? "active" : ""}`} onClick={() => setView("pipeline")}><Network size={17} /> Agent pipeline</button>\n        <button className={`nav-item ${view === "reports" ? "active" : ""}`} onClick={() => setView("reports")}><FileText size={17} /> Reports & insights</button>
+        <button className={`nav-item ${view === "pipeline" ? "active" : ""}`} onClick={() => setView("pipeline")}><Network size={17} /> Agent pipeline</button>
+        <button className={`nav-item ${view === "reports" ? "active" : ""}`} onClick={() => setView("reports")}><FileText size={17} /> Reports & insights</button>
       </nav>
       <div className="sidebar-bottom"><div className="system-card"><div className="system-card-title"><ShieldCheck size={15} /> SYSTEM STATUS</div><div className="system-status"><span className={`status-light ${health}`} />{health === "online" ? "API connected" : health === "checking" ? "Checking API…" : "API unavailable"}</div><button className="text-button" onClick={() => void checkHealth()}><RefreshCw size={12} /> Check connection</button></div><div className="sidebar-foot"><span className="tiny-orb" /> AUTONOMOUS BY DESIGN</div></div>
     </aside>
@@ -167,7 +169,8 @@ function App() {
           </section>
           {created && <section className="panel result-panel" aria-live="polite"><div className="result-heading"><div><div className="eyebrow"><CheckCircle2 size={13} /> RESEARCH RUN CREATED</div><h2>Your investigation is planned.</h2></div><span className="run-id">{created.run.run_id}</span></div><p className="result-question">{created.plan.question || created.run.research_question}</p><div className="result-columns"><div><h3>Objectives</h3>{created.plan.objectives?.length ? <ul>{created.plan.objectives.map((item, index) => <li key={index}>{item}</li>)}</ul> : <p className="muted">No objectives returned.</p>}</div><div><h3>Task graph <span className="count-pill">{created.tasks.length}</span></h3>{created.tasks.length ? <ul>{created.tasks.map((task) => <li key={task.task_id}><strong>{task.task_type || "Task"}</strong> — {task.description || task.task_id}</li>)}</ul> : <p className="muted">No tasks returned.</p>}</div></div><button className="secondary-button" onClick={() => setView("pipeline")}>Inspect agent pipeline <ArrowUpRight size={14} /></button></section>}
         </>}
-        {view === "reports" && <ResearchReportStudio runs={runs} selectedRunId={selectedRunId} onSelectRun={setSelectedRunId} />}\n        {view === "research" && <section className="page-section">
+        {view === "reports" && <ResearchReportStudio runs={runs} selectedRunId={selectedRunId} onSelectRun={setSelectedRunId} />}
+        {view === "research" && <section className="page-section">
           <div className="page-heading"><div><div className="eyebrow">RESEARCH WORKSPACE</div><h1>Research runs</h1><p className="welcome-copy">Browse persisted investigations and open their task graphs.</p></div><button className="secondary-button" onClick={() => void loadRuns()} disabled={runsLoading}><RefreshCw size={14} /> Refresh</button></div>
           <div className="run-toolbar"><div className="search-field"><Search size={16} /><input aria-label="Search research runs" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by question or run ID" /></div><span className="run-count">{runs.length} total</span></div>
           {runsError && <div className="error-message"><XCircle size={15} /> {runsError}</div>}
