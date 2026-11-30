@@ -561,6 +561,7 @@ def test_list_run_jobs_returns_persisted_jobs_newest_first():
     older = ResearchJob(
         job_id="job-history-older",
         run_id=run_id,
+        status=ResearchJobStatus.SUCCEEDED,
         created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
     )
     newer = ResearchJob(
