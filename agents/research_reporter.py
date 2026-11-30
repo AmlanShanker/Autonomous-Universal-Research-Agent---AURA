@@ -22,29 +22,25 @@ class ResearchReportBuilder:
             "data_synthesis", "synthesis", "final_synthesis",
             "final_evaluation", "report_generation",
         }
-        known_evidence_refs: set[str] = set()
+        execution_by_id = {
+            item.result_id: item
+            for item in executions
+            if item.status == "success"
+        }
 
-        def collect_refs(value) -> None:
+        def collect_refs(value, refs: set[str]) -> None:
             if isinstance(value, dict):
-                for key, item in value.items():
-                    if key in {"result_id", "source_result_id", "source_id"} and isinstance(item, str):
-                        known_evidence_refs.add(item)
-                    elif key == "dependency_result_ids" and isinstance(item, list):
-                        known_evidence_refs.update(ref for ref in item if isinstance(ref, str))
-                    collect_refs(item)
+                for key, nested in value.items():
+                    if key in {"result_id", "source_result_id", "source_id"} and isinstance(nested, str):
+                        refs.add(nested)
+                    elif key == "dependency_result_ids" and isinstance(nested, list):
+                        refs.update(ref for ref in nested if isinstance(ref, str))
+                    collect_refs(nested, refs)
             elif isinstance(value, list):
-                for item in value:
-                    collect_refs(item)
+                for nested in value:
+                    collect_refs(nested, refs)
 
-        successful = [item for item in executions if item.status == "success"]
-        for item in successful:
-            known_evidence_refs.add(item.result_id)
-            # Only raw tool/experiment outputs establish external evidence IDs.
-            # Never trust a task-analysis record to authorize its own citations.
-            if item.metadata.get("execution_type") != "task_analysis":
-                collect_refs(item.output)
-                collect_refs(item.metadata)
-
+        successful = list(execution_by_id.values())
         recovered: list[str] = []
         for item in successful:
             if item.metadata.get("execution_type") != "task_analysis":
@@ -57,12 +53,23 @@ class ResearchReportBuilder:
             analysis = item.output.get("analysis")
             if not isinstance(analysis, dict):
                 continue
+            dependency_ids = item.output.get("dependency_result_ids", [])
+            if not isinstance(dependency_ids, list):
+                continue
+            allowed_evidence_refs: set[str] = set()
+            for dependency_id in dependency_ids:
+                dependency = execution_by_id.get(dependency_id)
+                if dependency is None or dependency.result_id == item.result_id:
+                    continue
+                allowed_evidence_refs.add(dependency.result_id)
+                collect_refs(dependency.output, allowed_evidence_refs)
+                collect_refs(dependency.metadata, allowed_evidence_refs)
             evidence = analysis.get("evidence")
-            if not isinstance(evidence, list) or not any(
+            if not allowed_evidence_refs or not isinstance(evidence, list) or not any(
                 isinstance(entry, dict)
                 and isinstance(entry.get("claim"), str)
                 and entry["claim"].strip()
-                and entry.get("source_result_id") in known_evidence_refs
+                and entry.get("source_result_id") in allowed_evidence_refs
                 for entry in evidence
             ):
                 continue
