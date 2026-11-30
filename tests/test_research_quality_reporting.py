@@ -76,7 +76,7 @@ def test_report_builder_summarizes_findings_and_evidence_without_inventing_concl
     assert report.findings == run.findings
     assert report.execution_summary == {"total": 1, "successful": 1, "failed": 0}
     assert report.experiment_summary == {"total": 1, "completed": 1, "failed": 0, "passed": 1}
-    assert "1 recorded finding" in report.summary
+    assert report.summary == "The labeled benchmark achieved full recall."
 
 
 def test_report_without_findings_explicitly_avoids_claiming_a_conclusion():
@@ -86,7 +86,7 @@ def test_report_without_findings_explicitly_avoids_claiming_a_conclusion():
     report = ResearchReportBuilder().build(run, plan, tasks, executions, experiments)
 
     assert report.findings == []
-    assert "No final findings have been recorded" in report.summary
+    assert report.summary == "No conclusion can be drawn because this run has no recorded findings. The report below summarizes execution evidence and quality checks only."
 
 
 def test_research_report_persistence_round_trip_in_memory_database():
@@ -128,3 +128,72 @@ def test_quality_assessment_marks_reproducibility_unassessed_without_experiments
     assert "Not assessed" in assessment.dimensions["experiment_reproducibility"].details
     assert assessment.overall_score == (0.5 + 1.0 + 1.0) / 3
     assert any("no experiments were executed" in warning for warning in assessment.warnings)
+
+
+
+def test_report_recovers_evidence_backed_findings_from_final_evaluation_output():
+    run, plan, tasks, executions, experiments = artifacts()
+    run.findings = []
+    run.tasks.append("task_final")
+    run.completed_tasks.append("task_final")
+    tasks.append(ResearchTask(
+        task_id="task_final",
+        description="Evaluate evidence and formulate conclusions",
+        task_type="final_evaluation",
+    ))
+    executions.append(ExecutionResult(
+        result_id="exec_final",
+        run_id=run.run_id,
+        task_id="task_final",
+        tool_id="internal_task_analysis",
+        implementation_id="aura.internal.llm-analysis",
+        status="success",
+        output={
+            "analysis_status": "completed",
+            "analysis": {
+                "summary": "The evidence supports a comparative finding.",
+                "findings": ["The evaluated method achieved higher recall on the supplied benchmark."],
+                "evidence": [{"source_result_id": "exec_1", "claim": "The benchmark records full recall."}],
+            },
+            "dependency_result_ids": ["exec_1"],
+        },
+        metadata={"execution_type": "task_analysis", "dependency_result_ids": ["exec_1"]},
+    ))
+
+    report = ResearchReportBuilder().build(run, plan, tasks, executions, experiments)
+
+    assert report.findings == ["The evaluated method achieved higher recall on the supplied benchmark."]
+    assert report.summary.startswith("The evaluated method achieved higher recall")
+    assert report.metadata["findings_recovered_from_task_outputs"] is True
+
+
+def test_report_ignores_task_findings_without_traceable_evidence():
+    run, plan, tasks, executions, experiments = artifacts()
+    run.findings = []
+    tasks.append(ResearchTask(
+        task_id="task_final",
+        description="Evaluate evidence and formulate conclusions",
+        task_type="final_evaluation",
+    ))
+    executions.append(ExecutionResult(
+        result_id="exec_final",
+        run_id=run.run_id,
+        task_id="task_final",
+        tool_id="internal_task_analysis",
+        implementation_id="aura.internal.llm-analysis",
+        status="success",
+        output={
+            "analysis_status": "completed",
+            "analysis": {
+                "findings": ["This unsupported statement must not appear in the report."],
+                "evidence": [{"source_result_id": "unknown-result", "claim": "Unverifiable claim."}],
+            },
+            "dependency_result_ids": ["unknown-result"],
+        },
+        metadata={"execution_type": "task_analysis", "dependency_result_ids": ["unknown-result"]},
+    ))
+
+    report = ResearchReportBuilder().build(run, plan, tasks, executions, experiments)
+
+    assert report.findings == []
+    assert "No conclusion can be drawn" in report.summary

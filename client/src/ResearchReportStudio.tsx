@@ -154,11 +154,11 @@ export default function ResearchReportStudio({ runs, selectedRunId, onSelectRun 
 
   return <section className="page-section report-studio">
     <div className="page-heading">
-      <div><div className="eyebrow"><Sparkles size={13} /> EVIDENCE-LED SYNTHESIS</div><h1>Research report studio</h1><p className="welcome-copy">Turn an executed investigation into a structured conclusion, findings, and a transparent quality assessment.</p></div>
+      <div><div className="eyebrow"><Sparkles size={13} /> EVIDENCE-LED SYNTHESIS</div><h1>Research report studio</h1><p className="welcome-copy">Get a direct answer from the findings recorded for one research run, with supporting results and limitations.</p></div>
       <span className="report-studio-mark"><BookOpenCheck size={23} /></span>
     </div>
     <div className="report-launch panel">
-      <div className="report-launch-copy"><div className="eyebrow">REPORT GENERATION</div><h2>Bring the investigation together.</h2><p>Select a research run. AURA's report builder combines the saved plan, task outcomes, execution results, and experiment results into a report.</p></div>
+      <div className="report-launch-copy"><div className="eyebrow">REPORT GENERATION</div><h2>Bring the investigation together.</h2><p>Select a research run to see its conclusion. The conclusion uses that run's recorded findings; if no findings were saved, AURA will say that no conclusion can be drawn.</p></div>
       <div className="report-launch-controls">
         <label htmlFor="report-run-select">Research run</label>
         <select id="report-run-select" value={selectedRunId} onChange={(event) => onSelectRun(event.target.value)}>
@@ -172,7 +172,7 @@ export default function ResearchReportStudio({ runs, selectedRunId, onSelectRun 
       {selectedRun && <div className="report-selected-run"><span className="status-pill">{selectedRun.status || "status unavailable"}</span><span>{selectedRun.research_question}</span></div>}
       {error && <div className="error-message report-error"><AlertTriangle size={15} /> {error}</div>}
     </div>
-    {!report && !loading && <div className="report-empty"><div className="report-empty-icon"><FileText size={24} /></div><strong>Your research conclusion starts here.</strong><p>Generate a report to see the executive summary, key findings, execution record, and evidence-quality signals in one place.</p></div>}
+    {!report && !loading && <div className="report-empty"><div className="report-empty-icon"><FileText size={24} /></div><strong>Select a research run to see its conclusion.</strong><p>The conclusion will be based on findings saved for that run. AURA will not invent an answer when findings are missing.</p></div>}
     {loading && <div className="report-loading"><LoaderCircle className="spin" size={22} /><strong>Assembling the research narrative</strong><span>Reviewing persisted findings and assessing report quality…</span></div>}
     {report && <div className="report-document">
       <header className="report-document-header">

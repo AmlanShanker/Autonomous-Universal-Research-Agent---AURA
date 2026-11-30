@@ -1263,7 +1263,10 @@ Return ONLY one valid JSON object with exactly these top-level fields:
             metadata=execution_result.metadata,
         )
 
-        if task.task_type.lower() in {"report_generation", "synthesis", "final_synthesis"}:
+        if task.task_type.strip().lower() in {
+            "report_generation", "data_synthesis", "synthesis",
+            "final_synthesis", "final_evaluation",
+        }:
             run = self.database.get_research_run(self.run_id)
             if run is not None:
                 for finding in analysis.get("findings", []):
