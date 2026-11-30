@@ -180,7 +180,8 @@ export default function ExperimentLab({ runs, selectedRunId, onSelectRun }: {
     {!selectedRunId ? <div className="empty-state"><FlaskConical size={25} /><strong>Select a research run</strong><span>Choose an investigation to inspect its persisted experiment results.</span></div> :
       loading ? <div className="empty-state"><LoaderCircle className="spin" /> Loading persisted experiment results…</div> :
       error ? <div className="error-message"><AlertTriangle size={15} /> {error}</div> :
-      {selectedRunId && !loading && !error && results.length === 0 && <section className="experiment-guide panel" aria-labelledby="experiment-guide-title">
+      <>
+      {results.length === 0 && <section className="experiment-guide panel" aria-labelledby="experiment-guide-title">
         <div className="experiment-guide-heading"><div><div className="eyebrow">GETTING STARTED</div><h2 id="experiment-guide-title">How to get your first experiment result</h2><p>Experiment Lab is a results viewer. Experiments are defined during research planning and run by the background worker—not launched from this page.</p></div><span className="experiment-guide-icon"><FlaskConical size={21} /></span></div>
         <ol className="experiment-guide-steps">
           <li><strong>Create a research run</strong><span>Open Overview and submit a research question that explicitly asks for an experiment supported by AURA.</span></li>
@@ -190,7 +191,7 @@ export default function ExperimentLab({ runs, selectedRunId, onSelectRun }: {
         </ol>
         <div className="experiment-guide-note"><strong>What is supported today?</strong> The built-in benchmark measures AURA's research-memory retriever using precision@k, recall@k, mean reciprocal rank, and nDCG@k. It does not currently provide general-purpose model training, arbitrary Python experiments, BM25, FAISS, or dense-vector benchmarking.</div>
       </section>}
-      <><div className="experiment-summary-grid">
+      <div className="experiment-summary-grid">
         <article className="experiment-summary-card"><span>TOTAL RESULTS</span><strong>{results.length}</strong><small>Persisted for this run</small></article>
         <article className="experiment-summary-card"><span>COMPLETED</span><strong>{completed}</strong><small>Execution status completed</small></article>
         <article className="experiment-summary-card"><span>PASSED EVALUATION</span><strong>{passed}</strong><small>Explicitly marked passed</small></article>
