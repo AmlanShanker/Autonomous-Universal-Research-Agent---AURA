@@ -39,8 +39,11 @@ class ResearchReportBuilder:
         successful = [item for item in executions if item.status == "success"]
         for item in successful:
             known_evidence_refs.add(item.result_id)
-            collect_refs(item.output)
-            collect_refs(item.metadata)
+            # Only raw tool/experiment outputs establish external evidence IDs.
+            # Never trust a task-analysis record to authorize its own citations.
+            if item.metadata.get("execution_type") != "task_analysis":
+                collect_refs(item.output)
+                collect_refs(item.metadata)
 
         recovered: list[str] = []
         for item in successful:
