@@ -131,7 +131,7 @@ export default function ResearchReportStudio({ runs, selectedRunId, onSelectRun 
       "The quality score is an automated assessment of the report and available research artifacts. It does not independently verify claims or replace appraisal of original sources and methods.",
       "",
     ];
-    return lines.join("\\n");
+    return lines.join("\n");
   }
 
   function downloadMarkdown() {
@@ -145,7 +145,7 @@ export default function ResearchReportStudio({ runs, selectedRunId, onSelectRun 
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   const dimensions = report ? Object.entries(report.quality?.dimensions || {}) : [];
