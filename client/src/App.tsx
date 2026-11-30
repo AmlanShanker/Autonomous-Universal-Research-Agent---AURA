@@ -12,6 +12,7 @@ type ResearchPlan = { question?: string; objectives?: string[]; hypotheses?: str
 type ResearchRun = { run_id: string; status?: string; research_question: string; tenant_id?: string | null; tasks?: string[]; completed_tasks?: string[]; failed_tasks?: string[] };
 type CreatedRun = { run: ResearchRun; plan: ResearchPlan; tasks: ResearchTask[] };
 type ResearchJob = { job_id: string; run_id: string; status: string; progress: number; completed_tasks: number; total_tasks: number; attempts: number; max_attempts: number; error?: string | null };
+type RunConclusion = { summary: string; findings: string[]; run_id: string };
 type JobAttempt = { attempt_id: string; attempt_number: number; worker_id: string; status: string; started_at: string; finished_at?: string | null; error?: string | null; error_type?: string | null };
 type JobDiagnostics = { job_id: string; status: string; error?: string | null; attempts: JobAttempt[]; tasks: { task_id: string; status: string; checkpoint_status?: string | null; checkpoint_error?: string | null }[] };
 type View = "overview" | "research" | "pipeline" | "reports" | "evidence" | "experiments" | "observability";
@@ -62,6 +63,9 @@ function App() {
   const [diagnostics, setDiagnostics] = useState<JobDiagnostics | null>(null);
   const [executionBusy, setExecutionBusy] = useState(false);
   const [executionError, setExecutionError] = useState("");
+  const [runConclusion, setRunConclusion] = useState<RunConclusion | null>(null);
+  const [conclusionLoading, setConclusionLoading] = useState(false);
+  const [conclusionError, setConclusionError] = useState("");
 
   const checkHealth = useCallback(async () => {
     setHealth("checking");
@@ -91,7 +95,23 @@ function App() {
 
   const selectedRun = runs.find((run) => run.run_id === selectedRunId) || null;
   const selectedRunStatus = deriveRunStatus(selectedRun, tasks, job);
-  useEffect(() => { setJob(null); setDiagnostics(null); setTasks([]); setExecutionError(""); }, [selectedRunId]);
+  useEffect(() => { setJob(null); setDiagnostics(null); setTasks([]); setExecutionError(""); setRunConclusion(null); setConclusionError(""); }, [selectedRunId]);
+  const generateRunConclusion = async () => {
+    if (!selectedRunId || conclusionLoading) return;
+    setConclusionLoading(true);
+    setConclusionError("");
+    setRunConclusion(null);
+    try {
+      const response = await fetch(`${API_URL}/research/runs/${encodeURIComponent(selectedRunId)}/report`, { method: "POST" });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof payload.detail === "string" ? payload.detail : "Could not generate this run's conclusion.");
+      setRunConclusion({ run_id: payload.run_id, summary: payload.summary, findings: payload.findings || [] });
+    } catch (caught) {
+      setConclusionError(caught instanceof Error ? caught.message : "Could not generate this run's conclusion.");
+    } finally {
+      setConclusionLoading(false);
+    }
+  };
   const refreshExecution = useCallback(async (jobId: string) => {
     try {
       const [nextJob, nextDiagnostics] = await Promise.all([apiGet<ResearchJob>(`/research/jobs/${encodeURIComponent(jobId)}`), apiGet<JobDiagnostics>(`/research/jobs/${encodeURIComponent(jobId)}/diagnostics`)]);
@@ -192,6 +212,11 @@ function App() {
           {selectedRunId && <section className="execution-panel"><div className="execution-heading"><div><div className="eyebrow">EXECUTION CONTROL</div><h2>{job ? `Job ${job.job_id.slice(0, 8)}` : "Ready to investigate"}</h2></div><div className="execution-actions">{!job || ["failed","cancelled","succeeded"].includes(job.status) ? <button className="primary-button" onClick={() => void startExecution()} disabled={executionBusy || !selectedRun || !["planned","blocked"].includes(selectedRun.status || "") || ["completed","failed","cancelled"].includes(selectedRunStatus)}>{executionBusy ? "Working…" : "Start execution"}</button> : <button className="secondary-button" onClick={() => void cancelExecution()} disabled={executionBusy || !["queued","running"].includes(job.status)}>Request cancellation</button>}{job?.status === "failed" && <button className="secondary-button" onClick={() => void retryExecution()} disabled={executionBusy}>Retry from checkpoint</button>}</div></div>{job && <><div className="execution-stats"><span className={`status-pill ${statusClass(job.status)}`}>{job.status.replace("_"," ")}</span><strong>{job.completed_tasks}/{job.total_tasks} tasks</strong><strong>{Math.round(job.progress)}%</strong><strong>Attempt {job.attempts}/{job.max_attempts}</strong></div><div className="progress-track"><span style={{width:`${Math.max(0,Math.min(100,job.progress))}%`}} /></div></>}{executionError && <div className="error-message"><XCircle size={15}/>{executionError}</div>}<p className="execution-hint">Background execution requires the AURA worker process. Status refreshes automatically while queued or running. Retry requeues the job from saved checkpoints; it does not retry only one task.</p></section>}
           {!selectedRunId ? <div className="empty-state"><Network size={25} /><strong>Select a research run</strong><span>Choose a run above or create one from Overview.</span></div> : tasksLoading ? <div className="empty-state"><LoaderCircle className="spin" /> Loading task graph…</div> : <>
             <div className="pipeline-summary"><div><span>RUN STATUS</span><strong className={`status-pill ${statusClass(selectedRunStatus)}`}>{selectedRunStatus}</strong></div><div><span>TOTAL TASKS</span><strong>{tasks.length}</strong></div><div><span>COMPLETED</span><strong>{tasks.filter((task) => task.status === "completed").length}</strong></div><div><span>FAILED</span><strong>{tasks.filter((task) => task.status === "failed").length}</strong></div></div>
+            <section className="run-conclusion-panel" aria-live="polite">
+              <div className="run-conclusion-heading"><div><div className="eyebrow">THIS RESEARCH RUN</div><h2>Conclusion</h2></div><button className="secondary-button" onClick={() => void generateRunConclusion()} disabled={conclusionLoading || !selectedRunId}>{conclusionLoading ? <><LoaderCircle size={14} className="spin" /> Preparing…</> : "Generate conclusion"}</button></div>
+              {runConclusion?.run_id === selectedRunId ? <><p className="run-conclusion-text">{runConclusion.summary}</p>{runConclusion.findings.length > 0 && <ul>{runConclusion.findings.map((finding, index) => <li key={index}>{finding}</li>)}</ul>}</> : <p className="muted">Generate a short conclusion based on findings saved for this run. If no findings were recorded, AURA will say so rather than inventing an answer.</p>}
+              {conclusionError && <div className="error-message"><XCircle size={14} /> {conclusionError}</div>}
+            </section>
             {selectedRun && selectedRunStatus !== (selectedRun.status || "unknown") && <p className="execution-hint">Displayed run status is reconciled from the latest job and persisted task outcomes. The API run record still reports “{selectedRun.status || "unknown"}”.</p>}
             <div className="task-list">{tasks.length ? tasks.map((task, index) => <article className="task-card" key={task.task_id}><div className="task-index">{String(index + 1).padStart(2, "0")}</div><div className="task-main"><div className="task-card-top"><strong>{task.task_type || "Task"}</strong><span className={`status-pill ${statusClass(task.status)}`}>{task.status || "pending"}</span></div><p>{task.description}</p><div className="task-meta"><span>ID: {task.task_id}</span><span>Depends on: {task.dependencies?.length ? task.dependencies.join(", ") : "None"}</span>{task.status === "failed" && job?.status === "failed" && <button className="inline-retry" onClick={() => void retryExecution()} disabled={executionBusy}>Retry job from checkpoint</button>}</div></div></article>) : <div className="empty-state">This run has no persisted tasks.</div>}</div>
             {diagnostics?.attempts?.length ? <section className="logs-panel"><div className="eyebrow">WORKER EXECUTION LOG</div><h2>Attempts & diagnostics</h2>{diagnostics.attempts.map((attempt) => <article className="log-entry" key={attempt.attempt_id}><div><strong>Attempt {attempt.attempt_number}</strong><span className={`status-pill ${statusClass(attempt.status)}`}>{attempt.status}</span></div><small>Worker: {attempt.worker_id} · Started: {new Date(attempt.started_at).toLocaleString()}</small>{attempt.error && <p>{attempt.error}</p>}</article>)}</section> : null}
