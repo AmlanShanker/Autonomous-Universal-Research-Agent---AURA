@@ -264,3 +264,17 @@ textarea:focus { border-color: rgba(104,224,208,.55); box-shadow: 0 0 0 3px rgba
 .evidence-match{margin-left:auto;color:#a79aff}
 .evidence-disclaimer{margin:12px 0;color:#8390a5;font-size:10px;line-height:1.65}
 @media(max-width:560px){.evidence-search-row{align-items:stretch;flex-direction:column}.evidence-search-row .secondary-button{justify-content:center}.evidence-tabs button{padding:9px 7px;font-size:10px}.evidence-match{margin-left:0}}
+
+
+.report-papers-block{padding:21px 0;border-bottom:1px solid var(--line)}
+.report-papers-intro{margin:-3px 0 13px;color:#8d9bb0;font-size:10px;line-height:1.65}
+.report-papers-list{display:grid;gap:9px}
+.report-paper-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:15px;padding:13px;border:1px solid rgba(153,171,207,.12);border-radius:8px;background:rgba(255,255,255,.018)}
+.report-paper-card h4{margin:6px 0;color:#dce6f5;font:600 11px/1.55 Manrope,sans-serif}
+.report-paper-card p{margin:0;color:#8796ad;font-size:9px;line-height:1.6}
+.report-paper-card .report-paper-abstract{margin-top:8px;color:#a7b4c8;font-size:10px;line-height:1.7}
+.report-paper-links{display:flex;flex-direction:column;align-items:flex-end;gap:8px;white-space:nowrap}
+.report-paper-links a{display:inline-flex;align-items:center;gap:5px;color:#8ce3d6;font:9px 'DM Mono',monospace;text-decoration:none}
+.report-paper-links a:hover{text-decoration:underline}
+.report-paper-error{display:flex;align-items:center;gap:7px;color:#f0bd78;font-size:10px}
+@media(max-width:560px){.report-paper-card{grid-template-columns:1fr}.report-paper-links{align-items:flex-start;flex-direction:row}}
