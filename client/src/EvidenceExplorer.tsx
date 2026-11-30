@@ -83,7 +83,7 @@ export default function EvidenceExplorer({ runs, selectedRunId, onSelectRun }: {
     setLoading(true);
     setError("");
     try {
-      setSources(await getSources(`/research/runs/${encodeURIComponent(selectedRunId)}/sources`));
+      setSources((await getSources(`/research/runs/${encodeURIComponent(selectedRunId)}/sources`)).filter((source) => source.publication_year !== null && source.publication_year !== undefined && source.publication_year > 2021));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load evidence.");
     } finally {
@@ -96,7 +96,7 @@ export default function EvidenceExplorer({ runs, selectedRunId, onSelectRun }: {
     setRecommendationsLoading(true);
     setRecommendationError("");
     try {
-      setRecommendations(await getSources(`/research/runs/${encodeURIComponent(selectedRunId)}/recommended-papers?limit=20`));
+      setRecommendations((await getSources(`/research/runs/${encodeURIComponent(selectedRunId)}/recommended-papers?limit=20`)).filter((source) => source.publication_year !== null && source.publication_year !== undefined && source.publication_year > 2021));
     } catch (caught) {
       setRecommendationError(caught instanceof Error ? caught.message : "Could not discover recent papers.");
     } finally {
@@ -126,7 +126,7 @@ export default function EvidenceExplorer({ runs, selectedRunId, onSelectRun }: {
 
   return <section className="page-section evidence-explorer">
     <div className="page-heading">
-      <div><div className="eyebrow"><FileSearch size={13} /> SOURCE INTELLIGENCE</div><h1>Evidence explorer</h1><p className="welcome-copy">Inspect the papers used in an investigation, open citation details, and discover newer scholarly work related to the same question.</p></div>
+      <div><div className="eyebrow"><FileSearch size={13} /> SOURCE INTELLIGENCE</div><h1>Evidence explorer</h1><p className="welcome-copy">Inspect the papers used in an investigation, open citation details, and discover scholarly work published from 2022 onward related to the same question.</p></div>
       <span className="report-studio-mark"><BookOpen size={23} /></span>
     </div>
     <div className="evidence-toolbar panel">
@@ -153,6 +153,6 @@ export default function EvidenceExplorer({ runs, selectedRunId, onSelectRun }: {
       (tab === "evidence" ? error : recommendationError) ? <div className="error-message"><AlertTriangle size={15} /> {tab === "evidence" ? error : recommendationError}</div> :
       visibleSources.length ? <div className="evidence-list">{visibleSources.map((source) => <SourceCard key={source.source_id} source={source} recommended={tab === "recommended"} />)}</div> :
       <div className="empty-state"><ShieldCheck size={25} /><strong>{search ? "No matching papers" : tab === "evidence" ? "No persisted scholarly sources yet" : "No recent papers found"}</strong><span>{search ? "Try a broader search term." : tab === "evidence" ? "Sources appear here after literature-search tasks complete and persist their results." : "The providers returned no matching publications for this research question."}</span></div>}
-    {tab === "recommended" && recommendations.length > 0 && <p className="evidence-disclaimer">Recommendations are retrieved from scholarly providers and ordered by publication year, then metadata completeness. Confirm publication details and relevance at the linked publisher or repository before citing.</p>}
+    {tab === "recommended" && recommendations.length > 0 && <p className="evidence-disclaimer">Only papers published after 2021 (2022 onward) are shown. Recommendations are retrieved from scholarly providers and ordered by publication year, then metadata completeness. Confirm publication details and relevance at the linked publisher or repository before citing.</p>}
   </section>;
 }
