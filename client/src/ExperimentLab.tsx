@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, BarChart3, CheckCircle2, Clock3, FlaskConical, LoaderCircle, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
+import { AlertTriangle, BarChart3, CheckCircle2, ChevronDown, Clock3, FlaskConical, LoaderCircle, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 
 type RunOption = { run_id: string; research_question: string; status?: string };
 type ExperimentEnvironment = {
@@ -169,10 +169,10 @@ export default function ExperimentLab({ runs, selectedRunId, onSelectRun }: {
     <div className="experiment-toolbar panel">
       <div className="report-launch-controls">
         <label htmlFor="experiment-run-select">Research run</label>
-        <select id="experiment-run-select" value={selectedRunId} onChange={(event) => onSelectRun(event.target.value)}>
+        <div className="experiment-select-wrap experiment-run-select-wrap"><select id="experiment-run-select" className="experiment-select" value={selectedRunId} onChange={(event) => onSelectRun(event.target.value)}>
           <option value="">Choose a research run</option>
           {runs.map((run) => <option key={run.run_id} value={run.run_id}>{run.research_question.slice(0, 110)}</option>)}
-        </select>
+        </select><ChevronDown className="experiment-select-chevron" size={16} aria-hidden="true" /></div>
       </div>
       {selectedRun && <p className="experiment-selected-question">{selectedRun.research_question}</p>}
       <button className="secondary-button experiment-refresh" onClick={() => void loadResults()} disabled={!selectedRunId || loading}><RefreshCw size={14} /> Refresh results</button>
@@ -180,7 +180,18 @@ export default function ExperimentLab({ runs, selectedRunId, onSelectRun }: {
     {!selectedRunId ? <div className="empty-state"><FlaskConical size={25} /><strong>Select a research run</strong><span>Choose an investigation to inspect its persisted experiment results.</span></div> :
       loading ? <div className="empty-state"><LoaderCircle className="spin" /> Loading persisted experiment results…</div> :
       error ? <div className="error-message"><AlertTriangle size={15} /> {error}</div> :
-      <><div className="experiment-summary-grid">
+      <>
+      {results.length === 0 && <section className="experiment-guide panel" aria-labelledby="experiment-guide-title">
+        <div className="experiment-guide-heading"><div><div className="eyebrow">GETTING STARTED</div><h2 id="experiment-guide-title">How to get your first experiment result</h2><p>Experiment Lab is a results viewer. Experiments are defined during research planning and run by the background worker—not launched from this page.</p></div><span className="experiment-guide-icon"><FlaskConical size={21} /></span></div>
+        <ol className="experiment-guide-steps">
+          <li><strong>Create a research run</strong><span>Open Overview and submit a research question that explicitly asks for an experiment supported by AURA.</span></li>
+          <li><strong>Provide usable benchmark data</strong><span>The currently registered adapter is <code>retrieval_benchmark</code>. It needs 1–500 memory records and 1–100 labeled query cases with relevant memory IDs. Do not ask AURA to invent missing labels or data.</span></li>
+          <li><strong>Execute the run</strong><span>Open Agent pipeline, select this run, and start execution. Keep the AURA worker running in a separate terminal until the job finishes.</span></li>
+          <li><strong>Return here and refresh</strong><span>Select the same run and choose Refresh results. Saved outcomes, metrics, evaluation criteria, and reproducibility details will appear below.</span></li>
+        </ol>
+        <div className="experiment-guide-note"><strong>What is supported today?</strong> The built-in benchmark measures AURA's research-memory retriever using precision@k, recall@k, mean reciprocal rank, and nDCG@k. It does not currently provide general-purpose model training, arbitrary Python experiments, BM25, FAISS, or dense-vector benchmarking.</div>
+      </section>}
+      <div className="experiment-summary-grid">
         <article className="experiment-summary-card"><span>TOTAL RESULTS</span><strong>{results.length}</strong><small>Persisted for this run</small></article>
         <article className="experiment-summary-card"><span>COMPLETED</span><strong>{completed}</strong><small>Execution status completed</small></article>
         <article className="experiment-summary-card"><span>PASSED EVALUATION</span><strong>{passed}</strong><small>Explicitly marked passed</small></article>
@@ -188,8 +199,8 @@ export default function ExperimentLab({ runs, selectedRunId, onSelectRun }: {
       </div>
       {metricSummaries.length > 0 && <section className="experiment-metrics-section"><div className="experiment-section-heading"><div><div className="eyebrow">MEASURED PERFORMANCE</div><h2>Metric overview</h2></div><span>{metricSummaries.length} metric types</span></div><div className="experiment-metric-grid">{metricSummaries.map((metric) => <MetricCard key={metric.name} {...metric} />)}</div><p className="experiment-note">Metric cards show arithmetic means of the recorded values for this run. They are descriptive summaries, not additional backend evaluations.</p></section>}
       <section className="experiment-results-section"><div className="experiment-section-heading"><div><div className="eyebrow">PERSISTED RECORDS</div><h2>Experiment results</h2></div><span>{visibleResults.length} of {results.length}</span></div>
-        <div className="experiment-filters"><div className="search-field"><BarChart3 size={15} /><input aria-label="Search experiment results" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search result, experiment, task, metric or error" /></div><select aria-label="Filter experiment status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">All statuses</option><option value="completed">Completed</option><option value="failed">Failed</option></select></div>
-        {visibleResults.length ? <div className="experiment-result-list">{visibleResults.map((result) => <ResultCard key={result.result_id} result={result} />)}</div> : <div className="empty-state"><ShieldCheck size={24} /><strong>{results.length ? "No matching experiment results" : "No persisted experiments yet"}</strong><span>{results.length ? "Adjust the search or status filter." : "Experiment results appear here after a research run executes tasks that produce persisted experiment records."}</span></div>}
+        <div className="experiment-filters"><div className="search-field"><BarChart3 size={15} /><input aria-label="Search experiment results" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search result, experiment, task, metric or error" /></div><div className="experiment-select-wrap experiment-status-select-wrap"><select className="experiment-select" aria-label="Filter experiment status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">All statuses</option><option value="completed">Completed</option><option value="failed">Failed</option></select><ChevronDown className="experiment-select-chevron" size={16} aria-hidden="true" /></div></div>
+        {visibleResults.length ? <div className="experiment-result-list">{visibleResults.map((result) => <ResultCard key={result.result_id} result={result} />)}</div> : <div className="empty-state"><ShieldCheck size={24} /><strong>{results.length ? "No matching experiment results" : "No persisted experiments yet"}</strong><span>{results.length ? "Adjust the search or status filter." : "No experiment result has been saved for this run yet. Follow the getting-started steps above, then refresh this page after the worker completes the run."}</span></div>}
       </section></>}
     <p className="experiment-disclaimer">This page is read-only and displays records returned by the existing experiments endpoint. It does not launch new experiments, modify results, or infer missing experiment definitions.</p>
   </section>;
