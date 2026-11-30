@@ -76,7 +76,7 @@ def test_report_builder_summarizes_findings_and_evidence_without_inventing_concl
     assert report.findings == run.findings
     assert report.execution_summary == {"total": 1, "successful": 1, "failed": 0}
     assert report.experiment_summary == {"total": 1, "completed": 1, "failed": 0, "passed": 1}
-    assert "1 recorded finding" in report.summary
+    assert report.summary == "The labeled benchmark achieved full recall."
 
 
 def test_report_without_findings_explicitly_avoids_claiming_a_conclusion():
@@ -86,7 +86,7 @@ def test_report_without_findings_explicitly_avoids_claiming_a_conclusion():
     report = ResearchReportBuilder().build(run, plan, tasks, executions, experiments)
 
     assert report.findings == []
-    assert "No final findings have been recorded" in report.summary
+    assert report.summary == "No conclusion can be drawn because this run has no recorded findings. The report below summarizes execution evidence and quality checks only."
 
 
 def test_research_report_persistence_round_trip_in_memory_database():
