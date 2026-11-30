@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timezone
 from collections.abc import Callable
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from dotenv import load_dotenv
@@ -29,12 +29,14 @@ from storage.models.job import ResearchJob, ResearchJobStatus
 from storage.models.job_attempt import ResearchJobAttempt
 from storage.models.job_stats import ResearchJobQueueStats
 from storage.models.report import ResearchReport
+from storage.models.evidence import ResearchSource
 from storage.models.execution import ExecutionResult
 from storage.models.research import ResearchPlan, ResearchRun, ResearchTask
 from api.security import APIKeyAuthenticator, InMemoryRateLimiter, client_identity
 from observability import (
     METRICS, bind_context, configure_logging, current_span_id, span, trace_id_from_header,
 )
+from tools.literature_search import LiteratureSearchTool
 from tools.registry import (
     ToolRegistry,
     build_default_tool_registry,
@@ -599,6 +601,82 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    def _collect_source_ids(value, source_ids: set[str]) -> None:
+        if isinstance(value, dict):
+            source_id = value.get("source_id")
+            if isinstance(source_id, str) and source_id:
+                source_ids.add(source_id)
+            for nested in value.values():
+                _collect_source_ids(nested, source_ids)
+        elif isinstance(value, list):
+            for nested in value:
+                _collect_source_ids(nested, source_ids)
+
+    @app.get(
+        "/research/runs/{run_id}/sources",
+        response_model=list[ResearchSource],
+        tags=["evidence"],
+    )
+    def get_run_sources(run_id: str) -> list[ResearchSource]:
+        """Return normalized scholarly sources referenced by this run's persisted executions."""
+        if db.get_research_run(run_id) is None:
+            raise HTTPException(status_code=404, detail="Research run not found.")
+        source_ids: set[str] = set()
+        for execution in db.list_execution_results_for_run(run_id):
+            if execution.status == "success":
+                _collect_source_ids(execution.output, source_ids)
+        sources = [
+            source for source_id in source_ids
+            if (source := db.get_research_source(source_id)) is not None
+            and source.publication_year is not None
+            and source.publication_year > 2021
+        ]
+        return sorted(
+            sources,
+            key=lambda source: (
+                source.publication_year or 0,
+                source.credibility_score,
+                source.title.lower(),
+            ),
+            reverse=True,
+        )
+
+    @app.get(
+        "/research/runs/{run_id}/recommended-papers",
+        response_model=list[ResearchSource],
+        tags=["evidence"],
+    )
+    def get_recommended_papers(
+        run_id: str,
+        limit: int = Query(default=15, ge=1, le=25),
+    ) -> list[ResearchSource]:
+        """Discover current scholarly literature for the run question using configured providers."""
+        run = db.get_research_run(run_id)
+        if run is None:
+            raise HTTPException(status_code=404, detail="Research run not found.")
+        try:
+            payload = LiteratureSearchTool().execute(
+                query=run.research_question,
+                max_results=limit,
+            )
+        except (RuntimeError, ValueError) as exc:
+            raise HTTPException(status_code=503, detail=f"Scholarly literature search failed: {exc}") from exc
+        records = [
+            ResearchSource.model_validate(record)
+            for record in payload.get("results", [])
+            if record.get("publication_year") is not None
+            and int(record["publication_year"]) > 2021
+        ]
+        return sorted(
+            records,
+            key=lambda source: (
+                source.publication_year or 0,
+                source.credibility_score,
+                source.title.lower(),
+            ),
+            reverse=True,
+        )
 
     @app.post("/research/runs/{run_id}/report", response_model=ResearchReport, tags=["reports"])
     def create_run_report(run_id: str) -> ResearchReport:
