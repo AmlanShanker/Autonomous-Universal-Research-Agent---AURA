@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Activity, ArrowUpRight, Atom, CheckCircle2, CircleHelp, Command, FlaskConical, Layers3, LoaderCircle, Network, RefreshCw, Search, ShieldCheck, Sparkles, TerminalSquare, XCircle, Clock3, ListChecks, FileText } from "lucide-react";
 import ResearchReportStudio from "./ResearchReportStudio";
 import EvidenceExplorer from "./EvidenceExplorer";
+import ExperimentLab from "./ExperimentLab";
 
 const API_URL = (import.meta.env.VITE_AURA_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 type Health = { status: string; service?: string };
@@ -12,7 +13,7 @@ type CreatedRun = { run: ResearchRun; plan: ResearchPlan; tasks: ResearchTask[] 
 type ResearchJob = { job_id: string; run_id: string; status: string; progress: number; completed_tasks: number; total_tasks: number; attempts: number; max_attempts: number; error?: string | null };
 type JobAttempt = { attempt_id: string; attempt_number: number; worker_id: string; status: string; started_at: string; finished_at?: string | null; error?: string | null; error_type?: string | null };
 type JobDiagnostics = { job_id: string; status: string; error?: string | null; attempts: JobAttempt[]; tasks: { task_id: string; status: string; checkpoint_status?: string | null; checkpoint_error?: string | null }[] };
-type View = "overview" | "research" | "pipeline" | "reports" | "evidence";
+type View = "overview" | "research" | "pipeline" | "reports" | "evidence" | "experiments";
 
 async function apiGet<T>(path: string): Promise<T> {
   const response = await fetch(`${API_URL}${path}`);
@@ -84,7 +85,7 @@ function App() {
   }, []);
 
   useEffect(() => { void checkHealth(); void loadRuns(); }, [checkHealth, loadRuns]);
-  useEffect(() => { if (view === "research" || view === "reports" || view === "evidence") void loadRuns(); }, [view, loadRuns]);
+  useEffect(() => { if (view === "research" || view === "reports" || view === "evidence" || view === "experiments") void loadRuns(); }, [view, loadRuns]);
   useEffect(() => { if (view === "pipeline" && selectedRunId) void loadTasks(selectedRunId); }, [view, selectedRunId, loadTasks]);
 
   const selectedRun = runs.find((run) => run.run_id === selectedRunId) || null;
@@ -139,7 +140,7 @@ function App() {
     finally { setCreating(false); }
   }
 
-  const pageTitle = view === "overview" ? "Overview" : view === "research" ? "Research runs" : view === "reports" ? "Reports & insights" : view === "evidence" ? "Evidence explorer" : "Agent pipeline";
+  const pageTitle = view === "overview" ? "Overview" : view === "research" ? "Research runs" : view === "reports" ? "Reports & insights" : view === "evidence" ? "Evidence explorer" : view === "experiments" ? "Experiment lab" : "Agent pipeline";
   return <div className="app-shell">
     <aside className="sidebar">
       <a className="brand" href="#overview" onClick={() => setView("overview")} aria-label="AURA home"><span className="brand-mark"><Atom size={22} strokeWidth={1.8} /></span><span><strong>AURA</strong><small>RESEARCH SYSTEM</small></span></a>
@@ -150,6 +151,7 @@ function App() {
         <button className={`nav-item ${view === "pipeline" ? "active" : ""}`} onClick={() => setView("pipeline")}><Network size={17} /> Agent pipeline</button>
         <button className={`nav-item ${view === "reports" ? "active" : ""}`} onClick={() => setView("reports")}><FileText size={17} /> Reports & insights</button>
         <button className={`nav-item ${view === "evidence" ? "active" : ""}`} onClick={() => setView("evidence")}><Search size={17} /> Evidence explorer</button>
+        <button className={`nav-item ${view === "experiments" ? "active" : ""}`} onClick={() => setView("experiments")}><FlaskConical size={17} /> Experiment lab</button>
       </nav>
       <div className="sidebar-bottom"><div className="system-card"><div className="system-card-title"><ShieldCheck size={15} /> SYSTEM STATUS</div><div className="system-status"><span className={`status-light ${health}`} />{health === "online" ? "API connected" : health === "checking" ? "Checking API…" : "API unavailable"}</div><button className="text-button" onClick={() => void checkHealth()}><RefreshCw size={12} /> Check connection</button></div><div className="sidebar-foot"><span className="tiny-orb" /> AUTONOMOUS BY DESIGN</div></div>
     </aside>
@@ -173,6 +175,7 @@ function App() {
         </>}
         {view === "reports" && <ResearchReportStudio runs={runs} selectedRunId={selectedRunId} onSelectRun={setSelectedRunId} />}
         {view === "evidence" && <EvidenceExplorer runs={runs} selectedRunId={selectedRunId} onSelectRun={setSelectedRunId} />}
+        {view === "experiments" && <ExperimentLab runs={runs} selectedRunId={selectedRunId} onSelectRun={setSelectedRunId} />}
         {view === "research" && <section className="page-section">
           <div className="page-heading"><div><div className="eyebrow">RESEARCH WORKSPACE</div><h1>Research runs</h1><p className="welcome-copy">Browse persisted investigations and open their task graphs.</p></div><button className="secondary-button" onClick={() => void loadRuns()} disabled={runsLoading}><RefreshCw size={14} /> Refresh</button></div>
           <div className="run-toolbar"><div className="search-field"><Search size={16} /><input aria-label="Search research runs" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by question or run ID" /></div><span className="run-count">{runs.length} total</span></div>
