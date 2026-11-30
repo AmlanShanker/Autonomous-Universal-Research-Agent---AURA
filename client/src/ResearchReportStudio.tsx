@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, BookOpenCheck, CheckCircle2, FileText, LoaderCircle, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
 
 type RunOption = { run_id: string; research_question: string; status?: string };
 type QualityDimension = { score: number; details: string; warnings?: string[] };
+type RecommendedPaper = { source_id: string; title: string; authors: string[]; abstract?: string | null; url: string; doi?: string | null; publisher?: string | null; publication_year?: number | null; source_provider: string };
 type ResearchReport = {
   report_id: string;
   run_id: string;
@@ -34,6 +35,9 @@ export default function ResearchReportStudio({ runs, selectedRunId, onSelectRun 
   const [report, setReport] = useState<ResearchReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [papers, setPapers] = useState<RecommendedPaper[]>([]);
+  const [papersLoading, setPapersLoading] = useState(false);
+  const [papersError, setPapersError] = useState("");
   const selectedRun = runs.find((run) => run.run_id === selectedRunId) || null;
 
   async function generateReport() {
@@ -51,6 +55,31 @@ export default function ResearchReportStudio({ runs, selectedRunId, onSelectRun 
     } finally {
       setLoading(false);
     }
+  }
+
+  useEffect(() => {
+    if (!report?.run_id) { setPapers([]); return; }
+    let active = true;
+    setPapersLoading(true);
+    setPapersError("");
+    fetch(`${API_URL}/research/runs/${encodeURIComponent(report.run_id)}/recommended-papers?limit=10`)
+      .then(async (response) => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(typeof payload.detail === "string" ? payload.detail : "Could not discover recent papers.");
+        return payload as RecommendedPaper[];
+      })
+      .then((payload) => { if (active) setPapers(payload); })
+      .catch((caught) => { if (active) setPapersError(caught instanceof Error ? caught.message : "Could not discover recent papers."); })
+      .finally(() => { if (active) setPapersLoading(false); });
+    return () => { active = false; };
+  }, [report?.run_id]);
+
+  function safePaperUrl(value?: string | null) {
+    if (!value) return null;
+    try {
+      const parsed = new URL(value);
+      return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : null;
+    } catch { return null; }
   }
 
   const dimensions = report ? Object.entries(report.quality?.dimensions || {}) : [];
@@ -95,6 +124,17 @@ export default function ResearchReportStudio({ runs, selectedRunId, onSelectRun 
       <section className="report-record-grid">
         <article className="report-record-card"><span className="eyebrow">EXECUTION RECORD</span><h3>Task outcomes</h3>{executionStats.length ? executionStats.map(([key, value]) => <div key={key}><span>{prettyLabel(key)}</span><strong>{value}</strong></div>) : <p className="muted">No execution summary available.</p>}</article>
         <article className="report-record-card"><span className="eyebrow">EXPERIMENT RECORD</span><h3>Experiment outcomes</h3>{experimentStats.length ? experimentStats.map(([key, value]) => <div key={key}><span>{prettyLabel(key)}</span><strong>{value}</strong></div>) : <p className="muted">No experiment summary available.</p>}</article>
+      </section>
+      <section className="report-papers-block">
+        <div className="report-section-title"><span className="report-section-icon"><BookOpenCheck size={15} /></span><div><span className="eyebrow">FURTHER READING</span><h3>Recent research papers</h3></div><span className="count-pill">{papers.length}</span></div>
+        <p className="report-papers-intro">New scholarly records discovered from the research question. Publication year and provider metadata are shown as returned; verify the linked publication before citing.</p>
+        {papersLoading && <p className="muted">Searching scholarly providers for recent related papers…</p>}
+        {papersError && <p className="report-paper-error"><AlertTriangle size={13} /> {papersError}</p>}
+        {!papersLoading && papers.length > 0 && <div className="report-papers-list">{papers.map((paper) => <article className="report-paper-card" key={paper.source_id}>
+          <div><span className="evidence-year">{paper.publication_year || "Year unavailable"} · {paper.source_provider}</span><h4>{paper.title}</h4><p>{paper.authors?.length ? paper.authors.join(", ") : "Author metadata unavailable"}{paper.publisher ? ` · ${paper.publisher}` : ""}</p>{paper.abstract && <p className="report-paper-abstract">{paper.abstract.slice(0, 420)}{paper.abstract.length > 420 ? "…" : ""}</p>}</div>
+          <div className="report-paper-links">{safePaperUrl(paper.url) && <a href={safePaperUrl(paper.url) || undefined} target="_blank" rel="noreferrer">Open paper <BookOpenCheck size={12} /></a>}{paper.doi && safePaperUrl(`https://doi.org/${paper.doi}`) && <a href={safePaperUrl(`https://doi.org/${paper.doi}`) || undefined} target="_blank" rel="noreferrer">DOI</a>}</div>
+        </article>)}</div>}
+        {!papersLoading && !papersError && papers.length === 0 && <p className="muted">No additional matching papers were returned by the scholarly providers.</p>}
       </section>
       <footer className="report-provenance"><ShieldCheck size={15} /><span><strong>Interpretation note</strong> The quality score is an automated assessment of the report and available research artifacts. It does not independently verify claims or replace appraisal of original sources and methods.</span></footer>
       <div className="report-actions"><button className="secondary-button" onClick={() => void generateReport()} disabled={loading}><RefreshCw size={13} /> Regenerate report</button><span>Run status at generation: {prettyLabel(report.run_status)}</span></div>
