@@ -131,13 +131,15 @@ class LiteratureSearchTool(ResearchTool):
                 if a.get("author", {}).get("display_name")
             ]
             location = work.get("primary_location") or {}
-            landing = location.get("landing_page_url") or {}
+            landing_url = location.get("landing_page_url")
+            if isinstance(landing_url, dict):
+                landing_url = landing_url.get("url")
             records.append({
                 "title": work.get("title"),
                 "publication_year": work.get("publication_year"),
                 "authors": authors,
                 "abstract": self._abstract_from_inverted_index(work.get("abstract_inverted_index")),
-                "url": work.get("doi") or landing.get("url") or work.get("id"),
+                "url": work.get("doi") or landing_url or work.get("id"),
                 "doi": work.get("doi"),
                 "publisher": (location.get("source") or {}).get("display_name"),
             })
