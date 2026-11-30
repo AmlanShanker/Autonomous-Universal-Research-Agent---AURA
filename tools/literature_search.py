@@ -1,20 +1,23 @@
-import requests
+import time
 import xml.etree.ElementTree as ET
+
+import requests
 
 from tools.base import ResearchTool
 from agents.evidence_quality import deduplicate_sources, normalize_source
 
 
 class LiteratureSearchTool(ResearchTool):
-    """
-    Search scholarly literature using the arXiv API.
-    """
+    """Search arXiv and fall back to OpenAlex when the primary provider fails."""
 
     ARXIV_URL = "https://export.arxiv.org/api/query"
+    OPENALEX_URL = "https://api.openalex.org/works"
     MAX_QUERY_LENGTH = 2_000
     MAX_RESPONSE_BYTES = 5 * 1024 * 1024
     CONNECT_TIMEOUT_SECONDS = 5
-    READ_TIMEOUT_SECONDS = 20
+    READ_TIMEOUT_SECONDS = 60
+    MAX_ATTEMPTS = 3
+    MAX_RETRY_AFTER_SECONDS = 30
 
     @property
     def name(self) -> str:
@@ -22,20 +25,125 @@ class LiteratureSearchTool(ResearchTool):
 
     @property
     def description(self) -> str:
-        return (
-            "Search scholarly literature on arXiv and "
-            "return relevant research papers."
-        )
+        return "Search scholarly literature using arXiv with OpenAlex fallback."
 
-    def execute(
-        self,
-        query: str,
-        max_results: int = 5,
-    ) -> dict:
-        """
-        Search arXiv for research papers.
-        """
+    def _request(self, url: str, params: dict, stream: bool = False):
+        last_error = None
+        for attempt in range(self.MAX_ATTEMPTS):
+            try:
+                response = requests.get(
+                    url,
+                    params=params,
+                    headers={"User-Agent": "AURA Research Agent/1.0"},
+                    timeout=(self.CONNECT_TIMEOUT_SECONDS, self.READ_TIMEOUT_SECONDS),
+                    stream=stream,
+                )
+                if response.status_code == 429 or response.status_code >= 500:
+                    retry_after = response.headers.get("Retry-After")
+                    try:
+                        delay = min(float(retry_after), self.MAX_RETRY_AFTER_SECONDS) if retry_after else 2 ** attempt
+                    except (TypeError, ValueError):
+                        delay = 2 ** attempt
+                    response.close()
+                    if attempt + 1 < self.MAX_ATTEMPTS:
+                        time.sleep(max(0, delay))
+                        continue
+                response.raise_for_status()
+                return response
+            except requests.exceptions.RequestException as exc:
+                last_error = exc
+                if attempt + 1 < self.MAX_ATTEMPTS:
+                    time.sleep(2 ** attempt)
+        raise RuntimeError(f"Provider request failed after {self.MAX_ATTEMPTS} attempts: {last_error}") from last_error
 
+    def _read_bounded(self, response) -> bytes:
+        length = response.headers.get("Content-Length")
+        if length is not None and int(length) > self.MAX_RESPONSE_BYTES:
+            raise RuntimeError("Literature provider response exceeds the configured size limit.")
+        chunks, size = [], 0
+        for chunk in response.iter_content(chunk_size=64 * 1024):
+            if chunk:
+                size += len(chunk)
+                if size > self.MAX_RESPONSE_BYTES:
+                    raise RuntimeError("Literature provider response exceeds the configured size limit.")
+                chunks.append(chunk)
+        return b"".join(chunks)
+
+    def _search_arxiv(self, query: str, max_results: int) -> list[dict]:
+        response = self._request(self.ARXIV_URL, {
+            "search_query": f"all:{query}", "start": 0, "max_results": max_results,
+            "sortBy": "relevance", "sortOrder": "descending",
+        }, stream=True)
+        try:
+            root = ET.fromstring(self._read_bounded(response))
+        except ET.ParseError as exc:
+            raise RuntimeError("Failed to parse arXiv response.") from exc
+        finally:
+            response.close()
+        ns = {"atom": "http://www.w3.org/2005/Atom"}
+        records = []
+        for entry in root.findall("atom:entry", ns):
+            published = entry.findtext("atom:published", default="", namespaces=ns)
+            authors = [
+                name.text.strip()
+                for author in entry.findall("atom:author", ns)
+                if (name := author.find("atom:name", ns)) is not None and name.text
+            ]
+            records.append({
+                "title": entry.findtext("atom:title", default="", namespaces=ns).strip(),
+                "publication_year": published[:4] if published else None,
+                "authors": authors,
+                "abstract": entry.findtext("atom:summary", default="", namespaces=ns).strip(),
+                "url": entry.findtext("atom:id", default="", namespaces=ns).strip(),
+            })
+        return records
+
+    @staticmethod
+    def _abstract_from_inverted_index(index) -> str | None:
+        if not isinstance(index, dict):
+            return None
+        tokens = [
+            (position, word)
+            for word, positions in index.items()
+            if isinstance(positions, list)
+            for position in positions
+            if isinstance(position, int)
+        ]
+        return " ".join(word for _, word in sorted(tokens)) or None
+
+    def _search_openalex(self, query: str, max_results: int) -> list[dict]:
+        response = self._request(self.OPENALEX_URL, {
+            "search": query,
+            "per-page": max_results,
+            "select": "id,doi,title,publication_year,authorships,abstract_inverted_index,primary_location",
+        })
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise RuntimeError("Failed to parse OpenAlex response.") from exc
+        finally:
+            response.close()
+        records = []
+        for work in payload.get("results", []):
+            authors = [
+                a.get("author", {}).get("display_name")
+                for a in work.get("authorships", [])
+                if a.get("author", {}).get("display_name")
+            ]
+            location = work.get("primary_location") or {}
+            landing = location.get("landing_page_url") or {}
+            records.append({
+                "title": work.get("title"),
+                "publication_year": work.get("publication_year"),
+                "authors": authors,
+                "abstract": self._abstract_from_inverted_index(work.get("abstract_inverted_index")),
+                "url": work.get("doi") or landing.get("url") or work.get("id"),
+                "doi": work.get("doi"),
+                "publisher": (location.get("source") or {}).get("display_name"),
+            })
+        return records
+
+    def execute(self, query: str, max_results: int = 5) -> dict:
         if not isinstance(query, str) or not query.strip():
             raise ValueError("Literature search query cannot be empty.")
         query = query.strip()
@@ -46,154 +154,27 @@ class LiteratureSearchTool(ResearchTool):
         if not 1 <= max_results <= 25:
             raise ValueError("max_results must be between 1 and 25.")
 
-        params = {
-            "search_query": f"all:{query.strip()}",
-            "start": 0,
-            "max_results": max_results,
-            "sortBy": "relevance",
-            "sortOrder": "descending",
-        }
-
-        headers = {
-            "User-Agent": "AURA Research Agent/1.0"
-        }
-
-        print("Searching arXiv...")
-
-        try:
-            response = requests.get(
-                self.ARXIV_URL,
-                params=params,
-                headers=headers,
-                timeout=(self.CONNECT_TIMEOUT_SECONDS, self.READ_TIMEOUT_SECONDS),
-                stream=True,
-            )
-
-            response.raise_for_status()
-            content_length = response.headers.get("Content-Length")
-            if content_length is not None and int(content_length) > self.MAX_RESPONSE_BYTES:
-                raise RuntimeError("arXiv response exceeds the configured size limit.")
-            response_chunks = []
-            response_size = 0
-            for chunk in response.iter_content(chunk_size=64 * 1024):
-                if not chunk:
-                    continue
-                response_size += len(chunk)
-                if response_size > self.MAX_RESPONSE_BYTES:
-                    raise RuntimeError("arXiv response exceeds the configured size limit.")
-                response_chunks.append(chunk)
-            response_content = b"".join(response_chunks)
-
-        except requests.exceptions.RequestException as exc:
-            raise RuntimeError(
-                f"arXiv literature search failed: {exc}"
-            ) from exc
-
-        try:
-            root = ET.fromstring(
-                response_content
-            )
-
-        except ET.ParseError as exc:
-            raise RuntimeError(
-                "Failed to parse arXiv response."
-            ) from exc
-
-        namespace = {
-            "atom": "http://www.w3.org/2005/Atom"
-        }
-
-        results = []
-
-        for entry in root.findall(
-            "atom:entry",
-            namespace,
-        ):
-
-            title = entry.find(
-                "atom:title",
-                namespace,
-            )
-
-            published = entry.find(
-                "atom:published",
-                namespace,
-            )
-
-            summary = entry.find(
-                "atom:summary",
-                namespace,
-            )
-
-            entry_id = entry.find(
-                "atom:id",
-                namespace,
-            )
-
-            authors = []
-
-            for author in entry.findall(
-                "atom:author",
-                namespace,
-            ):
-
-                name = author.find(
-                    "atom:name",
-                    namespace,
-                )
-
-                if name is not None:
-                    authors.append(
-                        name.text.strip()
-                    )
-
-            results.append(
-                {
-                    "title": (
-                        title.text.strip()
-                        if title is not None
-                        else None
-                    ),
-                    "publication_year": (
-                        published.text[:4]
-                        if published is not None
-                        and published.text
-                        else None
-                    ),
-                    "authors": authors,
-                    "abstract": (
-                        summary.text.strip()
-                        if summary is not None
-                        else None
-                    ),
-                    "url": (
-                        entry_id.text.strip()
-                        if entry_id is not None
-                        else None
-                    ),
+        errors = {}
+        for provider, search in (("arxiv", self._search_arxiv), ("openalex", self._search_openalex)):
+            try:
+                print(f"Searching scholarly literature with {provider}...")
+                records = search(query, max_results)
+                normalized = deduplicate_sources([
+                    normalize_source(record, query=query, provider=provider) for record in records
+                ])
+                results = [{
+                    **item.model_dump(mode="json"),
+                    "title": item.title, "authors": item.authors, "abstract": item.abstract,
+                    "url": item.url, "publication_year": item.publication_year,
+                } for item in normalized]
+                return {
+                    "query": query, "source": provider, "results": results,
+                    "count": len(results), "raw_count": len(records),
+                    "deduplicated_count": len(records) - len(results),
+                    "provider_errors": errors,
                 }
-            )
-
-        normalized = deduplicate_sources([
-            normalize_source(item, query=query, provider="arxiv")
-            for item in results
-        ])
-        enriched = [
-            {
-                **item.model_dump(mode="json"),
-                "title": item.title,
-                "authors": item.authors,
-                "abstract": item.abstract,
-                "url": item.url,
-                "publication_year": item.publication_year,
-            }
-            for item in normalized
-        ]
-        return {
-            "query": query,
-            "source": "arXiv",
-            "results": enriched,
-            "count": len(enriched),
-            "raw_count": len(results),
-            "deduplicated_count": len(results) - len(enriched),
-        }
+            except (RuntimeError, requests.exceptions.RequestException) as exc:
+                errors[provider] = str(exc)[:500]
+        raise RuntimeError("All literature providers failed: " + "; ".join(
+            f"{provider}: {error}" for provider, error in errors.items()
+        ))
