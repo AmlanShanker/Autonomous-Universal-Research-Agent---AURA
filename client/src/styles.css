@@ -292,5 +292,5 @@ textarea:focus { border-color: rgba(104,224,208,.55); box-shadow: 0 0 0 3px rgba
   .report-document p,.report-document li,.report-document span,.report-document small{color:#333!important}
   .report-document section,.report-record-card,.quality-card,.report-paper-card{break-inside:avoid;background:#fff!important;border-color:#ddd!important}
   .report-document a{color:#111!important;text-decoration:underline!important}
-  .report-actions,.report-provenance{break-inside:avoid}
+  .report-actions{display:none!important}\n  .report-provenance{break-inside:avoid}
 }
