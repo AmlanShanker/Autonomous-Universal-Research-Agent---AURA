@@ -155,7 +155,7 @@ export default function ExperimentLab({ runs, selectedRunId, onSelectRun }: {
     return names.map((name) => {
       const values = results.map((result) => result.metrics?.[name]).filter((value): value is number => typeof value === "number" && Number.isFinite(value));
       return { name, value: values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0, count: values.length };
-    });
+    }).filter((metric) => metric.count > 0);
   }, [results]);
   const completed = results.filter((result) => result.status === "completed").length;
   const failed = results.filter((result) => result.status === "failed").length;
