@@ -68,7 +68,7 @@ export default function ResearchReportStudio({ runs, selectedRunId, onSelectRun 
         if (!response.ok) throw new Error(typeof payload.detail === "string" ? payload.detail : "Could not discover recent papers.");
         return payload as RecommendedPaper[];
       })
-      .then((payload) => { if (active) setPapers(payload); })
+      .then((payload) => { if (active) setPapers(payload.filter((paper) => paper.publication_year !== null && paper.publication_year !== undefined && paper.publication_year > 2021)); })
       .catch((caught) => { if (active) setPapersError(caught instanceof Error ? caught.message : "Could not discover recent papers."); })
       .finally(() => { if (active) setPapersLoading(false); });
     return () => { active = false; };
@@ -127,7 +127,7 @@ export default function ResearchReportStudio({ runs, selectedRunId, onSelectRun 
       </section>
       <section className="report-papers-block">
         <div className="report-section-title"><span className="report-section-icon"><BookOpenCheck size={15} /></span><div><span className="eyebrow">FURTHER READING</span><h3>Recent research papers</h3></div><span className="count-pill">{papers.length}</span></div>
-        <p className="report-papers-intro">New scholarly records discovered from the research question. Publication year and provider metadata are shown as returned; verify the linked publication before citing.</p>
+        <p className="report-papers-intro">Only papers published after 2021 (2022 onward) are shown. Records are discovered from the research question; verify publication details at the linked publisher or repository before citing.</p>
         {papersLoading && <p className="muted">Searching scholarly providers for recent related papers…</p>}
         {papersError && <p className="report-paper-error"><AlertTriangle size={13} /> {papersError}</p>}
         {!papersLoading && papers.length > 0 && <div className="report-papers-list">{papers.map((paper) => <article className="report-paper-card" key={paper.source_id}>
