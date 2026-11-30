@@ -11,6 +11,67 @@ from storage.models.research import ResearchPlan, ResearchRun, ResearchTask
 class ResearchReportBuilder:
     """Build an auditable report from supplied persisted research artifacts."""
 
+    @staticmethod
+    def _persisted_task_findings(
+        tasks: list[ResearchTask],
+        executions: list[ExecutionResult],
+    ) -> list[str]:
+        """Recover validated synthesis findings from persisted task-analysis outputs."""
+        task_by_id = {task.task_id: task for task in tasks}
+        finding_task_types = {
+            "data_synthesis", "synthesis", "final_synthesis",
+            "final_evaluation", "report_generation",
+        }
+        known_evidence_refs: set[str] = set()
+
+        def collect_refs(value) -> None:
+            if isinstance(value, dict):
+                for key, item in value.items():
+                    if key in {"result_id", "source_result_id", "source_id"} and isinstance(item, str):
+                        known_evidence_refs.add(item)
+                    elif key == "dependency_result_ids" and isinstance(item, list):
+                        known_evidence_refs.update(ref for ref in item if isinstance(ref, str))
+                    collect_refs(item)
+            elif isinstance(value, list):
+                for item in value:
+                    collect_refs(item)
+
+        successful = [item for item in executions if item.status == "success"]
+        for item in successful:
+            known_evidence_refs.add(item.result_id)
+            collect_refs(item.output)
+            collect_refs(item.metadata)
+
+        recovered: list[str] = []
+        for item in successful:
+            if item.metadata.get("execution_type") != "task_analysis":
+                continue
+            if item.output.get("analysis_status") != "completed":
+                continue
+            task = task_by_id.get(item.task_id)
+            if task is None or task.task_type.strip().lower() not in finding_task_types:
+                continue
+            analysis = item.output.get("analysis")
+            if not isinstance(analysis, dict):
+                continue
+            evidence = analysis.get("evidence")
+            if not isinstance(evidence, list) or not any(
+                isinstance(entry, dict)
+                and isinstance(entry.get("claim"), str)
+                and entry["claim"].strip()
+                and entry.get("source_result_id") in known_evidence_refs
+                for entry in evidence
+            ):
+                continue
+            findings = analysis.get("findings")
+            if isinstance(findings, list):
+                recovered.extend(
+                    finding.strip()
+                    for finding in findings
+                    if isinstance(finding, str) and finding.strip()
+                )
+        return recovered
+
     def __init__(self, quality_evaluator: ResearchQualityEvaluator | None = None):
         self.quality_evaluator = quality_evaluator or ResearchQualityEvaluator()
 
@@ -54,7 +115,16 @@ class ResearchReportBuilder:
             "failed": sum(r.status == "failed" for r in experiments),
             "passed": sum(r.passed is True for r in experiments),
         }
-        findings = [finding.strip() for finding in run.findings if finding.strip()]
+        findings = []
+        seen_findings = set()
+        for finding in [
+            *(finding.strip() for finding in run.findings if isinstance(finding, str) and finding.strip()),
+            *self._persisted_task_findings(tasks, executions),
+        ]:
+            normalized = finding.casefold()
+            if normalized not in seen_findings:
+                seen_findings.add(normalized)
+                findings.append(finding)
         if findings:
             # Keep the conclusion concrete: use only findings recorded by this run.
             # Do not turn execution counts or quality scores into research claims.
@@ -82,6 +152,9 @@ class ResearchReportBuilder:
                 "completed_task_count": len(set(run.completed_tasks)),
                 "failed_task_count": len(set(run.failed_tasks)),
                 "success_criteria": list(plan.success_criteria),
+                "findings_recovered_from_task_outputs": bool(
+                    self._persisted_task_findings(tasks, executions)
+                ),
                 "execution_artifacts": [
                     {
                         "result_id": result.result_id,
