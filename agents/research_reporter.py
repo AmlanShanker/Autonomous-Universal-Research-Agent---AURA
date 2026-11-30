@@ -56,11 +56,16 @@ class ResearchReportBuilder:
         }
         findings = [finding.strip() for finding in run.findings if finding.strip()]
         if findings:
-            summary = f"Research produced {len(findings)} recorded finding(s) for: {plan.question}"
+            # Keep the conclusion concrete: use only findings recorded by this run.
+            # Do not turn execution counts or quality scores into research claims.
+            conclusion_points = findings[:3]
+            summary = " ".join(conclusion_points)
+            if len(findings) > len(conclusion_points):
+                summary += f" {len(findings) - len(conclusion_points)} additional finding(s) are listed below."
         else:
             summary = (
-                f"No final findings have been recorded for: {plan.question}. "
-                "This report summarizes execution evidence and quality checks only."
+                "No conclusion can be drawn because this run has no recorded findings. "
+                "The report below summarizes execution evidence and quality checks only."
             )
         return ResearchReport(
             report_id=str(uuid.uuid4()),
