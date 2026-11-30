@@ -629,6 +629,8 @@ def create_app(
         sources = [
             source for source_id in source_ids
             if (source := db.get_research_source(source_id)) is not None
+            and source.publication_year is not None
+            and source.publication_year > 2021
         ]
         return sorted(
             sources,
@@ -663,6 +665,8 @@ def create_app(
         records = [
             ResearchSource.model_validate(record)
             for record in payload.get("results", [])
+            if record.get("publication_year") is not None
+            and int(record["publication_year"]) > 2021
         ]
         return sorted(
             records,
