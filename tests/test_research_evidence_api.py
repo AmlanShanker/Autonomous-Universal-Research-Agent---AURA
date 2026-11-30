@@ -62,7 +62,7 @@ def test_run_sources_only_returns_sources_referenced_by_that_run():
         provider="arxiv",
     )
     unrelated = normalize_source(
-        {"title": "Unrelated paper", "url": "https://arxiv.org/abs/2501.00001"},
+        {"title": "Unrelated paper", "url": "https://arxiv.org/abs/1901.00001", "publication_year": 2019},
         query="unrelated",
         provider="arxiv",
     )
@@ -97,8 +97,13 @@ def test_recommended_papers_uses_scholarly_search_and_sorts_recent_first(monkeyp
         "/research/runs",
         json={"question": "How are LLMs used for phishing detection?"},
     ).json()
+    boundary = normalize_source(
+        {"title": "Boundary year paper", "url": "https://arxiv.org/abs/2101.00001", "publication_year": 2021},
+        query="phishing",
+        provider="arxiv",
+    )
     older = normalize_source(
-        {"title": "Older paper", "url": "https://arxiv.org/abs/2401.00001", "publication_year": 2024},
+        {"title": "Older eligible paper", "url": "https://arxiv.org/abs/2201.00001", "publication_year": 2022},
         query="phishing",
         provider="arxiv",
     )
@@ -107,19 +112,25 @@ def test_recommended_papers_uses_scholarly_search_and_sorts_recent_first(monkeyp
         query="phishing",
         provider="arxiv",
     )
+    undated = normalize_source(
+        {"title": "Undated paper", "url": "https://arxiv.org/abs/2001.00002"},
+        query="phishing",
+        provider="arxiv",
+    )
 
     class FakeLiteratureSearchTool:
         def execute(self, query, max_results):
             assert query == created["run"]["research_question"]
             assert max_results == 15
-            return {"results": [older.model_dump(mode="json"), newer.model_dump(mode="json")]}
+            return {"results": [boundary.model_dump(mode="json"), older.model_dump(mode="json"), newer.model_dump(mode="json"), undated.model_dump(mode="json")]}
 
     monkeypatch.setattr(api_module, "LiteratureSearchTool", FakeLiteratureSearchTool)
 
     response = client.get(f"/research/runs/{created['run']['run_id']}/recommended-papers")
 
     assert response.status_code == 200
-    assert [item["title"] for item in response.json()] == ["Newer paper", "Older paper"]
+    assert [item["title"] for item in response.json()] == ["Newer paper", "Older eligible paper"]
+    assert all(item["publication_year"] > 2021 for item in response.json())
 
 
 def test_recommended_papers_returns_503_when_provider_search_fails(monkeypatch):
