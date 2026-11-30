@@ -1,0 +1,103 @@
+import { useState } from "react";
+import { AlertTriangle, ArrowUpRight, BookOpenCheck, CheckCircle2, FileText, LoaderCircle, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
+
+type RunOption = { run_id: string; research_question: string; status?: string };
+type QualityDimension = { score: number; details: string; warnings?: string[] };
+type ResearchReport = {
+  report_id: string;
+  run_id: string;
+  research_question: string;
+  run_status: string;
+  summary: string;
+  findings: string[];
+  execution_summary: Record<string, number>;
+  experiment_summary: Record<string, number>;
+  quality: { overall_score: number; dimensions: Record<string, QualityDimension>; warnings: string[]; assessed_at?: string };
+  metadata: Record<string, unknown>;
+  generated_at: string;
+};
+
+const API_URL = (import.meta.env.VITE_AURA_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+
+function prettyLabel(value: string) {
+  return value.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+function scoreLabel(score: number) {
+  return `${Math.round(score * 100)}%`;
+}
+
+export default function ResearchReportStudio({ runs, selectedRunId, onSelectRun }: {
+  runs: RunOption[];
+  selectedRunId: string;
+  onSelectRun: (runId: string) => void;
+}) {
+  const [report, setReport] = useState<ResearchReport | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const selectedRun = runs.find((run) => run.run_id === selectedRunId) || null;
+
+  async function generateReport() {
+    if (!selectedRunId || loading) return;
+    setLoading(true);
+    setError("");
+    setReport(null);
+    try {
+      const response = await fetch(`${API_URL}/research/runs/${encodeURIComponent(selectedRunId)}/report`, { method: "POST" });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof payload.detail === "string" ? payload.detail : "AURA could not generate this research report.");
+      setReport(payload as ResearchReport);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not generate the research report.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const dimensions = report ? Object.entries(report.quality?.dimensions || {}) : [];
+  const executionStats = report ? Object.entries(report.execution_summary || {}) : [];
+  const experimentStats = report ? Object.entries(report.experiment_summary || {}) : [];
+
+  return <section className="page-section report-studio">
+    <div className="page-heading">
+      <div><div className="eyebrow"><Sparkles size={13} /> EVIDENCE-LED SYNTHESIS</div><h1>Research report studio</h1><p className="welcome-copy">Turn an executed investigation into a structured conclusion, findings, and a transparent quality assessment.</p></div>
+      <span className="report-studio-mark"><BookOpenCheck size={23} /></span>
+    </div>
+    <div className="report-launch panel">
+      <div className="report-launch-copy"><div className="eyebrow">REPORT GENERATION</div><h2>Bring the investigation together.</h2><p>Select a research run. AURA's report builder combines the saved plan, task outcomes, execution results, and experiment results into a report.</p></div>
+      <div className="report-launch-controls">
+        <label htmlFor="report-run-select">Research run</label>
+        <select id="report-run-select" value={selectedRunId} onChange={(event) => onSelectRun(event.target.value)}>
+          <option value="">Choose a research run</option>
+          {runs.map((run) => <option key={run.run_id} value={run.run_id}>{run.research_question.slice(0, 100)}</option>)}
+        </select>
+        <button className="primary-button" onClick={() => void generateReport()} disabled={!selectedRunId || loading}>
+          {loading ? <><LoaderCircle size={15} className="spin" /> Building report…</> : <><FileText size={15} /> Generate comprehensive report</>}
+        </button>
+      </div>
+      {selectedRun && <div className="report-selected-run"><span className="status-pill">{selectedRun.status || "status unavailable"}</span><span>{selectedRun.research_question}</span></div>}
+      {error && <div className="error-message report-error"><AlertTriangle size={15} /> {error}</div>}
+    </div>
+    {!report && !loading && <div className="report-empty"><div className="report-empty-icon"><FileText size={24} /></div><strong>Your research conclusion starts here.</strong><p>Generate a report to see the executive summary, key findings, execution record, and evidence-quality signals in one place.</p></div>}
+    {loading && <div className="report-loading"><LoaderCircle className="spin" size={22} /><strong>Assembling the research narrative</strong><span>Reviewing persisted findings and assessing report quality…</span></div>}
+    {report && <div className="report-document">
+      <header className="report-document-header">
+        <div><div className="eyebrow"><CheckCircle2 size={13} /> REPORT GENERATED</div><h2>{report.research_question}</h2><p>Generated {report.generated_at ? new Date(report.generated_at).toLocaleString() : "just now"} · Report {report.report_id}</p></div>
+        <div className="report-score"><span>QUALITY SCORE</span><strong>{scoreLabel(report.quality.overall_score)}</strong><small>Assessment signal, not a peer-review verdict</small></div>
+      </header>
+      <section className="report-summary-block"><div className="report-section-title"><span className="report-section-icon"><Sparkles size={15} /></span><div><span className="eyebrow">EXECUTIVE SYNTHESIS</span><h3>Conclusion</h3></div></div><p>{report.summary || "No summary was returned by the report builder."}</p></section>
+      <section className="report-findings-block"><div className="report-section-title"><span className="report-section-icon"><BookOpenCheck size={15} /></span><div><span className="eyebrow">EVIDENCE SYNTHESIS</span><h3>Key findings</h3></div><span className="count-pill">{report.findings?.length || 0}</span></div>
+        {report.findings?.length ? <ol className="report-findings">{report.findings.map((finding, index) => <li key={index}><span>{String(index + 1).padStart(2, "0")}</span><p>{finding}</p></li>) : <p className="muted">No individual findings were returned.</p>}
+      </section>
+      <section className="report-quality-block"><div className="report-section-title"><span className="report-section-icon"><ShieldCheck size={15} /></span><div><span className="eyebrow">TRANSPARENCY & LIMITATIONS</span><h3>Research quality assessment</h3></div></div>
+        <div className="quality-grid">{dimensions.map(([name, dimension]) => <article className="quality-card" key={name}><div><strong>{prettyLabel(name)}</strong><span>{scoreLabel(dimension.score)}</span></div><div className="quality-track"><i style={{ width: `${Math.max(0, Math.min(100, dimension.score * 100))}%` }} /></div><p>{dimension.details}</p>{dimension.warnings?.map((warning, index) => <small key={index}><AlertTriangle size={11} /> {warning}</small>)}</article>)}</div>
+        {report.quality.warnings?.length > 0 && <ul className="report-warnings">{report.quality.warnings.map((warning, index) => <li key={index}><AlertTriangle size={13} /> {warning}</li>)}</ul>}
+      </section>
+      <section className="report-record-grid">
+        <article className="report-record-card"><span className="eyebrow">EXECUTION RECORD</span><h3>Task outcomes</h3>{executionStats.length ? executionStats.map(([key, value]) => <div key={key}><span>{prettyLabel(key)}</span><strong>{value}</strong></div>) : <p className="muted">No execution summary available.</p>}</article>
+        <article className="report-record-card"><span className="eyebrow">EXPERIMENT RECORD</span><h3>Experiment outcomes</h3>{experimentStats.length ? experimentStats.map(([key, value]) => <div key={key}><span>{prettyLabel(key)}</span><strong>{value}</strong></div>) : <p className="muted">No experiment summary available.</p>}</article>
+      </section>
+      <footer className="report-provenance"><ShieldCheck size={15} /><span><strong>Interpretation note</strong> The quality score is an automated assessment of the report and available research artifacts. It does not independently verify claims or replace appraisal of original sources and methods.</span></footer>
+      <div className="report-actions"><button className="secondary-button" onClick={() => void generateReport()} disabled={loading}><RefreshCw size={13} /> Regenerate report</button><span>Run status at generation: {prettyLabel(report.run_status)}</span></div>
+    </div>}
+  </section>;
+}
