@@ -18,6 +18,7 @@ class ResearchJob(BaseModel):
 
     job_id: str
     run_id: str
+    job_type: str = "execution"
     status: ResearchJobStatus = ResearchJobStatus.QUEUED
     attempts: int = 0
     max_attempts: int = Field(default=3, ge=1, le=5)

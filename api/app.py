@@ -55,6 +55,11 @@ class ResearchQuestionRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
 
 
+class ResearchRunQueued(BaseModel):
+    run: ResearchRun
+    job: ResearchJob
+
+
 class ResearchRunCreated(BaseModel):
     run: ResearchRun
     plan: ResearchPlan
@@ -270,8 +275,34 @@ def create_app(
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    @app.post("/research/runs", response_model=ResearchRunCreated, status_code=201, tags=["research"])
-    def create_research_run(request: ResearchQuestionRequest, raw_request: Request) -> ResearchRunCreated:
+    @app.post("/research/runs", response_model=ResearchRunQueued, status_code=202, tags=["research"])
+    def create_research_run(request: ResearchQuestionRequest, raw_request: Request) -> ResearchRunQueued:
+        """Persist a run and queue its LLM-heavy planning stage for the background worker."""
+        question = request.question.strip()
+        if not question:
+            raise HTTPException(status_code=422, detail="Research question cannot be blank.")
+        principal = getattr(raw_request.state, "api_principal", None)
+        run = ResearchRun(
+            run_id=str(uuid.uuid4()),
+            research_question=question,
+            tenant_id=principal.tenant_id if principal is not None else "development",
+        )
+        db.save_research_run(run)
+        job = ResearchJob(
+            job_id=str(uuid.uuid4()),
+            run_id=run.run_id,
+            job_type="planning",
+            total_tasks=0,
+        )
+        try:
+            db.save_research_job(job)
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="Could not queue research planning.") from exc
+        return ResearchRunQueued(run=run, job=job)
+
+    @app.post("/research/runs/sync", response_model=ResearchRunCreated, status_code=201, tags=["research"])
+    def create_research_run_sync(request: ResearchQuestionRequest, raw_request: Request) -> ResearchRunCreated:
+        """Compatibility endpoint for synchronous local/test planning; use /research/runs in deployments."""
         question = request.question.strip()
         if not question:
             raise HTTPException(status_code=422, detail="Research question cannot be blank.")
@@ -279,10 +310,7 @@ def create_app(
             research_director = get_director()
             plan = research_director.create_plan(question)
             tasks = research_director.create_tasks(plan)
-            run = research_director.start_run(
-                run_id=str(uuid.uuid4()),
-                question=question,
-            )
+            run = research_director.start_run(run_id=str(uuid.uuid4()), question=question)
             principal = getattr(raw_request.state, "api_principal", None)
             run.tenant_id = principal.tenant_id if principal is not None else "development"
             run.tasks = [task.task_id for task in tasks]
@@ -467,6 +495,11 @@ def create_app(
         if job.status == ResearchJobStatus.QUEUED:
             job.status = ResearchJobStatus.CANCELLED
             job.finished_at = datetime.now(timezone.utc)
+            if job.job_type == "planning":
+                run = db.get_research_run(job.run_id)
+                if run is not None and run.status.value == "created":
+                    run.transition_to(ResearchRunStatus.CANCELLED)
+                    db.save_research_run(run)
         elif job.status == ResearchJobStatus.RUNNING:
             job.status = ResearchJobStatus.CANCEL_REQUESTED
         elif job.status == ResearchJobStatus.CANCEL_REQUESTED:

@@ -46,7 +46,7 @@ def build_client():
 def test_run_sources_only_returns_sources_referenced_by_that_run():
     client, database = build_client()
     created = client.post(
-        "/research/runs",
+        "/research/runs/sync",
         json={"question": "How are LLMs used for phishing detection?"},
     ).json()
     run_id = created["run"]["run_id"]
@@ -100,7 +100,7 @@ def test_run_sources_returns_404_for_unknown_run():
 def test_recommended_papers_uses_scholarly_search_and_sorts_recent_first(monkeypatch):
     client, _ = build_client()
     created = client.post(
-        "/research/runs",
+        "/research/runs/sync",
         json={"question": "How are LLMs used for phishing detection?"},
     ).json()
     boundary = normalize_source(
@@ -142,7 +142,7 @@ def test_recommended_papers_uses_scholarly_search_and_sorts_recent_first(monkeyp
 def test_recommended_papers_returns_503_when_provider_search_fails(monkeypatch):
     client, _ = build_client()
     created = client.post(
-        "/research/runs",
+        "/research/runs/sync",
         json={"question": "How are LLMs used for phishing detection?"},
     ).json()
 

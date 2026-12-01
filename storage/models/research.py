@@ -134,6 +134,7 @@ class ResearchRun(BaseModel):
             ResearchRunStatus.CREATED: {
                 ResearchRunStatus.PLANNED,
                 ResearchRunStatus.FAILED,
+                ResearchRunStatus.CANCELLED,
             },
             ResearchRunStatus.PLANNED: {
                 ResearchRunStatus.RUNNING,
