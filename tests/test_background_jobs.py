@@ -51,7 +51,7 @@ def build_client():
 
 
 def create_run(client):
-    response = client.post("/research/runs", json={"question": "Can background execution improve AURA?"})
+    response = client.post("/research/runs/sync", json={"question": "Can background execution improve AURA?"})
     assert response.status_code == 201
     return response.json()["run"]["run_id"]
 
