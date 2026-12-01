@@ -7,16 +7,17 @@ from contextvars import copy_context
 from threading import Event, Thread
 from collections.abc import Callable
 
-from agents.experiment_adapters import build_default_experiment_adapters
+from agents.experiment_adapters import build_default_experiment_adapters, describe_default_experiment_adapters
 from agents.llm_client import LLMClient
 from agents.task_executor import ExecutionCancelled, TaskExecutor
+from agents.research_director import ResearchDirector
 from storage.database.base import Database
 from storage.database.mongo import MongoDatabase
 from config.database import database_uri_from_environment
 from storage.models.job import ResearchJob, ResearchJobStatus
 from storage.models.job_attempt import ResearchJobAttempt, ResearchJobAttemptStatus
 from storage.models.research import ResearchRunStatus
-from tools.registry import ToolRegistry, build_default_tool_registry
+from tools.registry import ToolRegistry, build_default_tool_registry, describe_default_tools
 from observability import METRICS, bind_context, configure_logging, current_context, new_trace_id, span
 
 
@@ -120,7 +121,48 @@ class ResearchWorker:
             job, self.worker_id, lease_token
         )
 
+    def _plan(self, job: ResearchJob, lease_token: str) -> ResearchJobStatus | None:
+        """Generate and persist a run's plan/task graph in the durable worker."""
+        if not self._owns_lease(job, lease_token):
+            return None
+        run = self.database.get_research_run(job.run_id)
+        if run is None:
+            return self._finish_failed(job, lease_token, "Research run was not found.")
+        if run.status == ResearchRunStatus.FAILED:
+            run.status = ResearchRunStatus.CREATED
+            run.tasks = []
+            self.database.save_research_run(run)
+        registry = self.tool_registry_factory(self.database)
+        director = ResearchDirector(
+            database=self.database,
+            llm_client=LLMClient(),
+            available_experiment_adapters=list(self.experiment_adapters),
+            available_tools=registry.list_tools(),
+            experiment_adapter_specs=describe_default_experiment_adapters(),
+            available_tool_specs=describe_default_tools(),
+        )
+        plan = director.create_plan(run.research_question)
+        tasks = director.create_tasks(plan)
+        if not self._owns_lease(job, lease_token):
+            return None
+        latest_run = self.database.get_research_run(job.run_id) or run
+        latest_run.tasks = [task.task_id for task in tasks]
+        latest_run.status = ResearchRunStatus.PLANNED
+        self.database.save_research_run(latest_run)
+        latest_job = self.database.get_research_job(job.job_id) or job
+        latest_job.status = ResearchJobStatus.SUCCEEDED
+        latest_job.total_tasks = len(tasks)
+        latest_job.completed_tasks = 0
+        latest_job.progress = 100.0
+        latest_job.finished_at = datetime.now(timezone.utc)
+        latest_job.worker_id = None
+        latest_job.lease_expires_at = None
+        latest_job.lease_token = None
+        return ResearchJobStatus.SUCCEEDED if self._save_owned(latest_job, lease_token) else None
+
     def _execute(self, job: ResearchJob, lease_token: str) -> ResearchJobStatus | None:
+        if job.job_type == "planning":
+            return self._plan(job, lease_token)
         if not self._owns_lease(job, lease_token):
             return None
         run = self.database.get_research_run(job.run_id)
@@ -299,6 +341,11 @@ class ResearchWorker:
             return None
         latest = self.database.get_research_job(job.job_id) or job
         latest.error = (message or "Unknown worker error.")[:2000]
+        if job.job_type == "planning":
+            run = self.database.get_research_run(job.run_id)
+            if run is not None and run.status not in {ResearchRunStatus.COMPLETED, ResearchRunStatus.CANCELLED}:
+                run.status = ResearchRunStatus.FAILED
+                self.database.save_research_run(run)
         latest.lease_expires_at = None
         latest.worker_id = None
         latest.lease_token = None
