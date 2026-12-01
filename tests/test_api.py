@@ -52,7 +52,7 @@ def test_health_endpoint_returns_service_status():
 def test_create_research_run_persists_plan_tasks_and_run():
     client, database = client_with_fakes()
 
-    response = client.post("/research/runs", json={"question": "Can retrieval improve evidence quality?"})
+    response = client.post("/research/runs/sync", json={"question": "Can retrieval improve evidence quality?"})
 
     assert response.status_code == 201
     payload = response.json()
@@ -66,14 +66,14 @@ def test_create_research_run_persists_plan_tasks_and_run():
 def test_create_research_run_rejects_blank_question():
     client, _ = client_with_fakes()
 
-    response = client.post("/research/runs", json={"question": "   "})
+    response = client.post("/research/runs/sync", json={"question": "   "})
 
     assert response.status_code == 422
 
 
 def test_list_research_runs_returns_only_the_current_tenants_runs():
     client, database = client_with_fakes()
-    created = client.post("/research/runs", json={"question": "How do task graphs work?"}).json()
+    created = client.post("/research/runs/sync", json={"question": "How do task graphs work?"}).json()
     foreign_run = ResearchRun(
         run_id="foreign-run",
         research_question="A different tenant question",
@@ -98,7 +98,7 @@ def test_get_run_and_tasks_return_404_for_unknown_run():
 
 def test_report_endpoint_builds_persists_and_retrieves_report():
     client, database = client_with_fakes()
-    created = client.post("/research/runs", json={"question": "What is evidence quality?"}).json()
+    created = client.post("/research/runs/sync", json={"question": "What is evidence quality?"}).json()
     run_id = created["run"]["run_id"]
 
     report_response = client.post(f"/research/runs/{run_id}/report")
@@ -113,7 +113,7 @@ def test_report_endpoint_builds_persists_and_retrieves_report():
 
 def test_run_experiments_endpoint_returns_empty_list_for_new_run():
     client, _ = client_with_fakes()
-    created = client.post("/research/runs", json={"question": "How does retrieval work?"}).json()
+    created = client.post("/research/runs/sync", json={"question": "How does retrieval work?"}).json()
 
     response = client.get(f"/research/runs/{created['run']['run_id']}/experiments")
 
@@ -124,7 +124,7 @@ def test_run_experiments_endpoint_returns_empty_list_for_new_run():
 
 def test_execute_endpoint_runs_a_task_graph_without_tools():
     client, database = client_with_fakes()
-    created = client.post("/research/runs", json={"question": "Can AURA execute a task?"}).json()
+    created = client.post("/research/runs/sync", json={"question": "Can AURA execute a task?"}).json()
     run_id = created["run"]["run_id"]
 
     response = client.post(f"/research/runs/{run_id}/execute")
