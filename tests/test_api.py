@@ -148,3 +148,18 @@ def test_report_endpoint_rejects_unknown_run():
     response = client.post("/research/runs/missing/report")
 
     assert response.status_code == 404
+
+
+def test_create_research_run_queues_planning_without_calling_llm():
+    client, database = client_with_fakes()
+
+    response = client.post("/research/runs", json={"question": "How can async planning avoid request timeouts?"})
+
+    assert response.status_code == 202
+    payload = response.json()
+    assert payload["run"]["status"] == "created"
+    assert payload["run"]["tasks"] == []
+    assert payload["job"]["job_type"] == "planning"
+    assert payload["job"]["status"] == "queued"
+    assert database.get_research_run(payload["run"]["run_id"]) is not None
+    assert database.get_research_job(payload["job"]["job_id"]) is not None
