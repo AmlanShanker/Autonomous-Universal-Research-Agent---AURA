@@ -10,8 +10,8 @@ type Health = { status: string; service?: string };
 type ResearchTask = { task_id: string; task_type?: string; description?: string; status?: string; dependencies?: string[] };
 type ResearchPlan = { question?: string; objectives?: string[]; hypotheses?: string[]; success_criteria?: string[] };
 type ResearchRun = { run_id: string; status?: string; research_question: string; tenant_id?: string | null; tasks?: string[]; completed_tasks?: string[]; failed_tasks?: string[] };
-type CreatedRun = { run: ResearchRun; plan: ResearchPlan; tasks: ResearchTask[] };
-type ResearchJob = { job_id: string; run_id: string; status: string; progress: number; completed_tasks: number; total_tasks: number; attempts: number; max_attempts: number; error?: string | null };
+type CreatedRun = { run: ResearchRun; job: ResearchJob };
+type ResearchJob = { job_id: string; run_id: string; job_type?: string; status: string; progress: number; completed_tasks: number; total_tasks: number; attempts: number; max_attempts: number; error?: string | null };
 type RunConclusion = { summary: string; findings: string[]; run_id: string };
 type JobAttempt = { attempt_id: string; attempt_number: number; worker_id: string; status: string; started_at: string; finished_at?: string | null; error?: string | null; error_type?: string | null };
 type JobDiagnostics = { job_id: string; status: string; error?: string | null; attempts: JobAttempt[]; tasks: { task_id: string; status: string; checkpoint_status?: string | null; checkpoint_error?: string | null }[] };
@@ -28,6 +28,11 @@ function statusClass(status?: string) { return (status || "unknown").toLowerCase
 function deriveRunStatus(run: ResearchRun | null, tasks: ResearchTask[], job: ResearchJob | null): string {
   if (!run) return "unknown";
   if (job?.run_id === run.run_id) {
+    if (job.job_type === "planning") {
+      if (job.status === "failed") return "failed";
+      if (["queued", "running", "cancel_requested"].includes(job.status)) return "created";
+      return run.status || "unknown";
+    }
     if (job.status === "succeeded") return "completed";
     if (job.status === "failed") return "failed";
     if (job.status === "cancelled") return "cancelled";
@@ -91,7 +96,13 @@ function App() {
 
   useEffect(() => { void checkHealth(); void loadRuns(); }, [checkHealth, loadRuns]);
   useEffect(() => { if (view === "research" || view === "reports" || view === "evidence" || view === "experiments" || view === "observability") void loadRuns(); }, [view, loadRuns]);
-  useEffect(() => { if (view === "pipeline" && selectedRunId) void loadTasks(selectedRunId); }, [view, selectedRunId, loadTasks]);
+  useEffect(() => {
+    if (view !== "pipeline" || !selectedRunId) return;
+    void loadTasks(selectedRunId);
+    void apiGet<ResearchJob[]>("/research/runs/" + encodeURIComponent(selectedRunId) + "/jobs")
+      .then((items) => setJob(items[0] || null))
+      .catch(() => setJob(null));
+  }, [view, selectedRunId, loadTasks]);
 
   const selectedRun = runs.find((run) => run.run_id === selectedRunId) || null;
   const selectedRunStatus = deriveRunStatus(selectedRun, tasks, job);
@@ -156,7 +167,7 @@ function App() {
       const result = payload as CreatedRun;
       setCreated(result);
       setRuns((current) => [result.run, ...current.filter((run) => run.run_id !== result.run.run_id)]);
-      setSelectedRunId(result.run.run_id); setQuestion("");
+      setSelectedRunId(result.run.run_id); setQuestion(""); setView("pipeline");
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Something went wrong while contacting AURA."); }
     finally { setCreating(false); }
   }
@@ -189,11 +200,11 @@ function App() {
           </section>
           <section className="research-layout">
             <div className="panel composer-panel"><div className="panel-heading"><div><div className="eyebrow">NEW INVESTIGATION</div><h2>What do you want to know?</h2></div><span className="step-chip">01 <span>/ 03</span></span></div><p className="panel-copy">Describe a focused question. AURA will generate a research plan and task graph before execution.</p>
-              <form onSubmit={startResearch}><label className="sr-only" htmlFor="research-question">Research question</label><textarea id="research-question" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="e.g. How does retrieval chunk size affect answer accuracy and latency in a RAG system?" maxLength={4000} rows={5} required /><div className="composer-meta"><span>{question.length}/4000 characters</span><span><CircleHelp size={13} /> Be specific for better results</span></div>{error && <div className="error-message"><XCircle size={15} /> {error}</div>}<div className="composer-actions"><span className="secure-note"><ShieldCheck size={14} /> Sent to your configured AURA API</span><button className="primary-button" type="submit" disabled={!question.trim() || creating || health !== "online"}>{creating ? <><LoaderCircle className="spin" size={16} /> Creating plan…</> : <>Create research run <ArrowUpRight size={16} /></>}</button></div></form>
+              <form onSubmit={startResearch}><label className="sr-only" htmlFor="research-question">Research question</label><textarea id="research-question" value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="e.g. How does retrieval chunk size affect answer accuracy and latency in a RAG system?" maxLength={4000} rows={5} required /><div className="composer-meta"><span>{question.length}/4000 characters</span><span><CircleHelp size={13} /> Be specific for better results</span></div>{error && <div className="error-message"><XCircle size={15} /> {error}</div>}<div className="composer-actions"><span className="secure-note"><ShieldCheck size={14} /> Sent to your configured AURA API</span><button className="primary-button" type="submit" disabled={!question.trim() || creating || health !== "online"}>{creating ? <><LoaderCircle className="spin" size={16} /> Queueing run…</> : <>Create research run <ArrowUpRight size={16} /></>}</button></div></form>
             </div>
             <aside className="panel pipeline-panel"><div className="eyebrow">HOW AURA WORKS</div><h2>From question to evidence.</h2><div className="pipeline-list">{["Understand|Parse the question and objectives","Plan|Build hypotheses and task graph","Investigate|Gather evidence and run experiments","Synthesize|Evaluate and report findings"].map((step, index) => { const [title, description] = step.split("|"); return <div className="pipeline-step" key={title}><span className="pipeline-icon">{index === 0 ? <Search size={16} /> : index === 1 ? <Network size={16} /> : index === 2 ? <FlaskConical size={16} /> : <CheckCircle2 size={16} />}</span><div><strong>{title}</strong><small>{description}</small></div><span className="step-number">{String(index + 1).padStart(2, "0")}</span></div>; })}</div><div className="pipeline-note"><TerminalSquare size={14} /> This milestone adds persisted run history and task-graph inspection. Execution is queued through the API and processed by a separate background worker.</div></aside>
           </section>
-          {created && <section className="panel result-panel" aria-live="polite"><div className="result-heading"><div><div className="eyebrow"><CheckCircle2 size={13} /> RESEARCH RUN CREATED</div><h2>Your investigation is planned.</h2></div><span className="run-id">{created.run.run_id}</span></div><p className="result-question">{created.plan.question || created.run.research_question}</p><div className="result-columns"><div><h3>Objectives</h3>{created.plan.objectives?.length ? <ul>{created.plan.objectives.map((item, index) => <li key={index}>{item}</li>)}</ul> : <p className="muted">No objectives returned.</p>}</div><div><h3>Task graph <span className="count-pill">{created.tasks.length}</span></h3>{created.tasks.length ? <ul>{created.tasks.map((task) => <li key={task.task_id}><strong>{task.task_type || "Task"}</strong> — {task.description || task.task_id}</li>)}</ul> : <p className="muted">No tasks returned.</p>}</div></div><button className="secondary-button" onClick={() => setView("pipeline")}>Inspect agent pipeline <ArrowUpRight size={14} /></button></section>}
+          {created && <section className="panel result-panel" aria-live="polite"><div className="result-heading"><div><div className="eyebrow"><CheckCircle2 size={13} /> RESEARCH RUN QUEUED</div><h2>Your investigation is being planned.</h2></div><span className="run-id">{created.run.run_id}</span></div><p className="result-question">{created.run.research_question}</p><p className="muted">The API saved your request and queued LLM planning for the background worker. Planning status and the generated task graph will appear in Agent pipeline.</p><button className="secondary-button" onClick={() => setView("pipeline")}>Inspect planning status <ArrowUpRight size={14} /></button></section>}
         </>}
         {view === "reports" && <ResearchReportStudio runs={runs} selectedRunId={selectedRunId} onSelectRun={setSelectedRunId} />}
         {view === "evidence" && <EvidenceExplorer runs={runs} selectedRunId={selectedRunId} onSelectRun={setSelectedRunId} />}
