@@ -60,6 +60,12 @@ class ResearchRunQueued(BaseModel):
     job: ResearchJob
 
 
+class ResearchRunCreated(BaseModel):
+    run: ResearchRun
+    plan: ResearchPlan
+    tasks: list[ResearchTask]
+
+
 class ImprovementApprovalRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -293,6 +299,27 @@ def create_app(
         except Exception as exc:
             raise HTTPException(status_code=503, detail="Could not queue research planning.") from exc
         return ResearchRunQueued(run=run, job=job)
+
+    @app.post("/research/runs/sync", response_model=ResearchRunCreated, status_code=201, tags=["research"])
+    def create_research_run_sync(request: ResearchQuestionRequest, raw_request: Request) -> ResearchRunCreated:
+        """Compatibility endpoint for synchronous local/test planning; use /research/runs in deployments."""
+        question = request.question.strip()
+        if not question:
+            raise HTTPException(status_code=422, detail="Research question cannot be blank.")
+        try:
+            research_director = get_director()
+            plan = research_director.create_plan(question)
+            tasks = research_director.create_tasks(plan)
+            run = research_director.start_run(run_id=str(uuid.uuid4()), question=question)
+            principal = getattr(raw_request.state, "api_principal", None)
+            run.tenant_id = principal.tenant_id if principal is not None else "development"
+            run.tasks = [task.task_id for task in tasks]
+            db.save_research_run(run)
+            return ResearchRunCreated(run=run, plan=plan, tasks=tasks)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     @app.get("/research/runs", response_model=list[ResearchRun], tags=["research"])
     def list_research_runs(raw_request: Request) -> list[ResearchRun]:
