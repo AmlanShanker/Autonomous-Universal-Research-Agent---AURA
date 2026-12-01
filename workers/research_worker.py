@@ -145,11 +145,20 @@ class ResearchWorker:
         tasks = director.create_tasks(plan)
         if not self._owns_lease(job, lease_token):
             return None
+        latest_job = self.database.get_research_job(job.job_id) or job
         latest_run = self.database.get_research_run(job.run_id) or run
+        if latest_job.status == ResearchJobStatus.CANCEL_REQUESTED:
+            latest_run.status = ResearchRunStatus.CANCELLED
+            self.database.save_research_run(latest_run)
+            latest_job.status = ResearchJobStatus.CANCELLED
+            latest_job.finished_at = datetime.now(timezone.utc)
+            latest_job.worker_id = None
+            latest_job.lease_expires_at = None
+            latest_job.lease_token = None
+            return ResearchJobStatus.CANCELLED if self._save_owned(latest_job, lease_token) else None
         latest_run.tasks = [task.task_id for task in tasks]
         latest_run.status = ResearchRunStatus.PLANNED
         self.database.save_research_run(latest_run)
-        latest_job = self.database.get_research_job(job.job_id) or job
         latest_job.status = ResearchJobStatus.SUCCEEDED
         latest_job.total_tasks = len(tasks)
         latest_job.completed_tasks = 0
@@ -341,7 +350,7 @@ class ResearchWorker:
             return None
         latest = self.database.get_research_job(job.job_id) or job
         latest.error = (message or "Unknown worker error.")[:2000]
-        if job.job_type == "planning":
+        if job.job_type == "planning" and latest.status != ResearchJobStatus.CANCEL_REQUESTED:
             run = self.database.get_research_run(job.run_id)
             if run is not None and run.status not in {ResearchRunStatus.COMPLETED, ResearchRunStatus.CANCELLED}:
                 run.status = ResearchRunStatus.FAILED
