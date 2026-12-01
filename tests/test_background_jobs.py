@@ -587,3 +587,47 @@ def test_list_run_jobs_returns_not_found_for_unknown_run():
     response = client.get("/research/runs/missing-run/jobs")
 
     assert response.status_code == 404
+
+
+def test_worker_generates_queued_plan_and_task_graph(monkeypatch):
+    database = InMemoryDatabase()
+    run = ResearchRun(run_id="run-plan-async", research_question="How does async planning work?")
+    database.save_research_run(run)
+    job = ResearchJob(job_id="job-plan-async", run_id=run.run_id, job_type="planning")
+    database.save_research_job(job)
+
+    class StubPlanningDirector:
+        def __init__(self, database, **kwargs):
+            self.database = database
+
+        def create_plan(self, question):
+            plan = ResearchPlan(
+                question=question,
+                objectives=["Explain asynchronous planning"],
+                success_criteria=["Persist a validated task graph"],
+            )
+            self.database.save_research_plan(plan)
+            return plan
+
+        def create_tasks(self, plan):
+            task = ResearchTask(
+                task_id="task-async-plan",
+                description="Review asynchronous planning behavior",
+                task_type="analysis",
+            )
+            self.database.save_research_task(task)
+            return [task]
+
+    monkeypatch.setattr("workers.research_worker.LLMClient", lambda: object())
+    monkeypatch.setattr("workers.research_worker.ResearchDirector", StubPlanningDirector)
+
+    worker = ResearchWorker(database, worker_id="planning-worker", experiment_adapters={})
+    completed = worker.process_next()
+
+    assert completed.status == ResearchJobStatus.SUCCEEDED
+    assert completed.job_type == "planning"
+    assert completed.total_tasks == 1
+    persisted_run = database.get_research_run(run.run_id)
+    assert persisted_run.status == ResearchRunStatus.PLANNED
+    assert persisted_run.tasks == ["task-async-plan"]
+    assert database.get_research_task("task-async-plan") is not None
