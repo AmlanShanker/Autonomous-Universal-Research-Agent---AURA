@@ -495,6 +495,11 @@ def create_app(
         if job.status == ResearchJobStatus.QUEUED:
             job.status = ResearchJobStatus.CANCELLED
             job.finished_at = datetime.now(timezone.utc)
+            if job.job_type == "planning":
+                run = db.get_research_run(job.run_id)
+                if run is not None and run.status.value == "created":
+                    run.transition_to(ResearchRunStatus.CANCELLED)
+                    db.save_research_run(run)
         elif job.status == ResearchJobStatus.RUNNING:
             job.status = ResearchJobStatus.CANCEL_REQUESTED
         elif job.status == ResearchJobStatus.CANCEL_REQUESTED:
