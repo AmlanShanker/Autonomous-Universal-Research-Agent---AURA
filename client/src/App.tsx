@@ -8,7 +8,6 @@ import ExecutionObservability from "./ExecutionObservability";
 const API_URL = (import.meta.env.VITE_AURA_API_URL || "http://127.0.0.1:8001").replace(/\/$/, "");
 type Health = { status: string; service?: string };
 type ResearchTask = { task_id: string; task_type?: string; description?: string; status?: string; dependencies?: string[] };
-type ResearchPlan = { question?: string; objectives?: string[]; hypotheses?: string[]; success_criteria?: string[] };
 type ResearchRun = { run_id: string; status?: string; research_question: string; tenant_id?: string | null; tasks?: string[]; completed_tasks?: string[]; failed_tasks?: string[] };
 type CreatedRun = { run: ResearchRun; job: ResearchJob };
 type ResearchJob = { job_id: string; run_id: string; job_type?: string; status: string; progress: number; completed_tasks: number; total_tasks: number; attempts: number; max_attempts: number; error?: string | null };
@@ -30,6 +29,7 @@ function deriveRunStatus(run: ResearchRun | null, tasks: ResearchTask[], job: Re
   if (job?.run_id === run.run_id) {
     if (job.job_type === "planning") {
       if (job.status === "failed") return "failed";
+      if (job.status === "cancelled") return "cancelled";
       if (["queued", "running", "cancel_requested"].includes(job.status)) return "created";
       return run.status || "unknown";
     }
