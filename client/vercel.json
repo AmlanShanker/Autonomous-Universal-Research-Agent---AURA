@@ -1,5 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "/api/proxy?_aura_proxy_path=:path*"
+    }
+  ],
   "functions": {
     "api/*.js": {
       "maxDuration": 60

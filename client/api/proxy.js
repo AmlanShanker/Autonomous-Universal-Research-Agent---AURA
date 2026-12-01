@@ -41,12 +41,29 @@ export default {
       if (base.protocol !== "https:" || base.pathname !== "/" || base.search || base.hash) {
         throw new Error("AURA_BACKEND_URL must be an HTTPS origin without a path.");
       }
+
+      // client/vercel.json rewrites every /api/* request to this fixed function
+      // and stores the original nested path in this private query parameter.
       const incoming = new URL(request.url);
-      const apiPath = incoming.pathname.replace(/^\/api(?=\/|$)/, "") || "/";
-      target = new URL(`${apiPath}${incoming.search}`, base);
+      const routePath = incoming.searchParams.get("_aura_proxy_path");
+      if (
+        !routePath ||
+        routePath.startsWith("/") ||
+        routePath.split("/").some((segment) => segment === "." || segment === "..")
+      ) {
+        return Response.json(
+          { detail: "AURA API proxy received an invalid route." },
+          { status: 400 },
+        );
+      }
+
+      const query = new URLSearchParams(incoming.searchParams);
+      query.delete("_aura_proxy_path");
+      const suffix = query.toString();
+      target = new URL(`/${routePath}${suffix ? `?${suffix}` : ""}`, base);
     } catch {
       return Response.json(
-        { detail: "AURA API proxy has an invalid backend URL configuration." },
+        { detail: "AURA API proxy has an invalid backend URL or route configuration." },
         { status: 500 },
       );
     }
